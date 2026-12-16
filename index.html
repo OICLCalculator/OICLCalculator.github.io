@@ -1104,6 +1104,19 @@ select{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http
 .product-section.active{display:block}
 
 /* ── HEALTH ── */
+/* v215: migration benefit comparison table */
+.hmig-tbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px;line-height:1.35;margin-top:10px}
+.hmig-tbl th,.hmig-tbl td{border:1px solid var(--border);padding:6px 7px;vertical-align:top;text-align:left;overflow-wrap:anywhere;white-space:pre-line}
+.hmig-tbl thead th{background:#0d2c5e;color:#fff;font-size:10.5px;font-weight:700}
+.hmig-tbl th small,.hmig-tbl td small{display:block;font-weight:500;font-size:10px;margin-top:2px}
+.hmig-tbl th small{opacity:.85}
+.hmig-tbl td small{color:var(--mute)}
+.hmig-tbl tr.hmig-sec td{background:#dbe6f5;color:#0d2c5e;font-weight:700;font-size:10px;letter-spacing:.04em}
+.hmig-tbl td.l{font-weight:600;background:#f4f7fc}
+.hmig-tbl td.o{background:#e9f7ef;color:#14603a;font-weight:600}
+.hmig-tbl td.p{font-weight:600}
+.hmig-tbl td.na{background:transparent;color:var(--mute);font-weight:400}
+@media(max-width:480px){.hmig-tbl{font-size:10.5px}.hmig-tbl th,.hmig-tbl td{padding:5px}}
 .health-plan-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;background:linear-gradient(180deg,#eef3fb 0%,#f4f7fc 100%);border-radius:var(--radius-sm);border:1px solid var(--border-soft);margin-bottom:14px;box-shadow:inset 0 1px 2px rgba(15,30,72,.04)}
 .health-plan-tab{background:transparent;border:none;padding:12px 6px;border-radius:9px;font-family:inherit;font-size:13px;font-weight:600;color:var(--ink-soft);cursor:pointer;transition:all .25s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.2;min-height:52px}
 .health-plan-tab small{font-size:10px;font-weight:500;opacity:.75}
@@ -1452,17 +1465,22 @@ select{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http
     sectionShop:   { card:'shkResultCard',  on:disp },
     sectionOffice: { card:'oumResultCard',  on:disp },
     sectionCar:    { card:'ce-result-card', on:vis },
-    sectionFire:   { card:'result-card',    on:vis }
+    sectionFire:   { card:'result-card',    on:vis },
+    /* v221: Motor recalculates by itself, so it is greyed only when a recalculation is refused (oiclHold) */
+    sectionMotor:  { card:'resultCard',     on:vis, auto:true }
   };
   function cardOf(id){ return STALE[id] ? document.getElementById(STALE[id].card) : null; }
   function secOf(t){ var s = t && t.closest ? t.closest('.product-section') : null; return s && STALE[s.id] ? s.id : null; }
-  function mark(id){
-    var c = cardOf(id); if(!c || !STALE[id].on(c) || c.classList.contains('quote-stale')) return;
+  function noteOf(id){ return document.querySelector('.oicl-stale-note[data-for="' + id + '"]'); }
+  function mark(id, msg){
+    var c = cardOf(id); if(!c || !STALE[id].on(c)) return;
+    if(c.classList.contains('quote-stale')){ if(msg && noteOf(id)) noteOf(id).textContent = msg; return; }
     c.classList.add('quote-stale');
     var n = document.createElement('div'); n.className = 'oicl-stale-note'; n.setAttribute('data-for', id); n.setAttribute('role', 'status');
-    n.textContent = 'Inputs changed. Tap Calculate Premium to update the quote.';
+    n.textContent = msg || 'Inputs changed. Tap Calculate Premium to update the quote.';
     c.parentNode.insertBefore(n, c);
   }
+  window.oiclHold = function(id, why){ mark(id, 'Quote not updated: ' + why + '. The figures below are the earlier quote.'); };
   window.oiclFresh = function(id){
     var c = cardOf(id); if(c) c.classList.remove('quote-stale');
     document.querySelectorAll('.oicl-stale-note[data-for="' + id + '"]').forEach(function(n){ n.remove(); });
@@ -1470,7 +1488,7 @@ select{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http
   /* a result that was cleared (New Quote, a failed check) takes its note with it */
   function sync(id){ setTimeout(function(){ var c = cardOf(id); if(c && c.classList.contains('quote-stale') && !STALE[id].on(c)) window.oiclFresh(id); }, 0); }
   function onEdit(e){
-    var t = e.target, id = secOf(t); if(!id) return;
+    var t = e.target, id = secOf(t); if(!id || STALE[id].auto) return;
     var c = cardOf(id); if(c && c.contains(t)) return;
     if(!t.matches || !t.matches('input,select,textarea')) return;
     /* a select or tick box fires input and then change; where the tab recalculates on the first,
@@ -1487,11 +1505,12 @@ select{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http
     var c = cardOf(id), b = t.closest('button,[onclick],.wc-item');
     if(!b){ return; }
     if(c && c.contains(b)){
-      if(c.classList.contains('quote-stale') && b.tagName === 'BUTTON' && b.closest('.quote-actions') && !/new/i.test(b.id || '')){
-        e.preventDefault(); e.stopPropagation(); say('Inputs changed. Tap Calculate Premium first.');
+      if(c.classList.contains('quote-stale') && b.tagName === 'BUTTON' && b.closest('.quote-actions') && !/new|reset/i.test(b.id || '')){
+        e.preventDefault(); e.stopPropagation(); say(STALE[id].auto && noteOf(id) ? noteOf(id).textContent : 'Inputs changed. Tap Calculate Premium first.');
       }
       sync(id); return;
     }
+    if(STALE[id].auto) return;
     if(b.closest('.sticky-calc-wrap') || /calc/i.test(b.id || '')){ sync(id); return; }
     mark(id); sync(id);
   }, true);
@@ -2271,7 +2290,7 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
             </div>
           </div>
           <div>
-            <label class="lbl" style="display:block;margin-bottom:5px">PA Unnamed</label>
+            <label class="lbl" id="paUnTermLbl" style="display:block;margin-bottom:5px">PA Unnamed</label>
             <div class="chip-row" id="paUnTermChips" style="gap:6px">
               <button class="chip active" type="button" data-value="1yr">1 Year</button>
               <button class="chip" type="button" data-value="3yr">3 Years</button>
@@ -2279,7 +2298,7 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
             </div>
           </div>
           <div>
-            <label class="lbl" style="display:block;margin-bottom:5px">LL Paid Driver</label>
+            <label class="lbl" id="llTermLbl" style="display:block;margin-bottom:5px">LL Paid Driver</label>
             <div class="chip-row" id="llTermChips" style="gap:6px">
               <button class="chip active" type="button" data-value="1yr">1 Year</button>
               <button class="chip" type="button" data-value="3yr">3 Years</button>
@@ -2291,10 +2310,18 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
 
       <div class="switch-row" id="cpaRow">
         <div class="info">
-          <div class="t">Compulsory PA to Owner-Driver</div>
-          <div class="s">Mandatory unless owner has separate valid PA policy</div>
+          <div class="t" id="cpaRowTitle">Compulsory PA to Owner-Driver</div>
+          <div class="s" id="cpaRowHint">Mandatory unless owner has separate valid PA policy</div>
         </div>
         <div class="switch on" data-key="cpa"><input type="checkbox" checked></div>
+      </div>
+      <div class="field" id="cpaWhyWrap" style="display:none">
+        <label class="lbl" for="cpaWhy">Why is Owner PA off?</label>
+        <select id="cpaWhy">
+          <option value="">Select the reason</option>
+          <option value="pa">Owner already has PA cover</option>
+          <option value="co">Vehicle owned by a company / firm</option>
+        </select>
       </div>
 
       <div class="switch-row comp-only visible">
@@ -2307,8 +2334,8 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
 
       <div class="switch-row comp-only visible" id="paUnRow">
         <div class="info">
-          <div class="t">PA for Un-named Persons</div>
-          <div class="s">Rs. 50 per Rs. 1 Lakh SI per passenger. Max Rs. 2L (cars), Rs. 1L (2W).</div>
+          <div class="t" id="paUnRowTitle">PA for Un-named Persons</div>
+          <div class="s" id="paUnRowHint">Rs. 60 per Rs. 1 Lakh SI per person. Max Rs. 2 Lakh.</div>
         </div>
         <div class="switch" data-key="paUn"><input type="checkbox"></div>
       </div>
@@ -2316,13 +2343,10 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
         <div class="field-row" style="margin-bottom:6px">
           <div class="field" style="margin-bottom:0">
             <label class="lbl">Sum Insured / person</label>
-            <div class="chip-row" id="paUnSiChips">
-              <button class="chip active" type="button" data-value="100000">Rs. 1 Lakh</button>
-              <button class="chip" type="button" data-value="200000">Rs. 2 Lakh</button>
-            </div>
+            <select id="paUnSI" aria-label="Sum insured per person"></select>
           </div>
           <div class="field" style="margin-bottom:0">
-            <label class="lbl">Passengers</label>
+            <label class="lbl" id="paUnPaxLbl">Passengers</label>
             <div class="qty-row">
               <button class="qty-btn" type="button" data-qty="-" data-for="paUnPax">−</button>
               <input type="number" id="paUnPax" class="qty-input" inputmode="numeric" min="0" max="20" value="1" />
@@ -2343,6 +2367,12 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
             <label style="font-size:12px;color:var(--mute);white-space:nowrap">Members</label>
             <input type="number" id="llGccvCount" inputmode="numeric" value="1" min="1" step="1"
                    style="width:52px;padding:7px 9px;text-align:center;font-size:13px;font-weight:600;border:1.5px solid var(--border);border-radius:8px" />
+          </div>
+          <div id="occWrap" class="field" style="display:none;margin:0;flex-wrap:wrap;align-items:center;gap:6px">
+            <label for="occCount" style="font-size:12px;color:var(--mute)">Persons</label>
+            <input type="number" id="occCount" inputmode="numeric" min="1" max="100" step="1" style="width:50px;padding:7px 4px;text-align:center;font-size:13px;font-weight:600;border:1.5px solid var(--border);border-radius:8px" />
+            <label for="occRate" style="font-size:12px;color:var(--mute)">Rs.</label>
+            <input type="number" id="occRate" inputmode="numeric" min="0" step="1" aria-label="Rate per person" style="width:58px;padding:7px 4px;text-align:center;font-size:13px;font-weight:600;border:1.5px solid var(--border);border-radius:8px" />
           </div>
           <div class="switch" data-key="llDrv"><input type="checkbox"></div>
         </div>
@@ -2367,6 +2397,11 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
         </div>
         <div class="switch" data-key="imt23"><input type="checkbox"></div>
       </div>
+
+      <label id="optFormRow" style="display:none;align-items:center;gap:10px;padding:12px 0;font-size:13.5px;font-weight:600;cursor:pointer">
+        <input type="checkbox" id="optForm" style="width:20px;height:20px;padding:0;flex:none;border-radius:4px;appearance:auto;-webkit-appearance:checkbox;accent-color:#1e40af" />
+        <span>Add the Customer Option Form to the quote PDF<small style="display:block;font-weight:400;color:var(--mute)">Filled from this quote, for the customer to check and sign. Mandatory for every private car / two-wheeler policy</small></span>
+      </label>
 
       <div class="switch-row" id="tppdRow" style="display:none">
         <div class="info">
@@ -2537,7 +2572,7 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
 
       <!-- 1. TP BASIC: TP + LL only -->
       <div class="dq-card tp" id="dqTpBasicCard">
-        <div><span class="dq-badge tp">🛡️ TP + LL</span></div>
+        <div><span class="dq-badge tp">🛡️ TP + LL + Owner PA</span></div>
         <div>
           <div class="dq-amount"><em>Rs.</em><span id="dqTpBasicTotal">—</span></div>
           <div style="font-size:11px;color:var(--mute);margin-top:2px">incl. GST</div>
@@ -2555,7 +2590,7 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
 
       <!-- 2. TP FULL: TP + LL + Owner PA + Unnamed PA -->
       <div class="dq-card tp" id="dqTpFullCard">
-        <div><span class="dq-badge tp">🛡️ TP + LL + PA</span></div>
+        <div><span class="dq-badge tp">🛡️ TP + LL + All PA</span></div>
         <div>
           <div class="dq-amount"><em>Rs.</em><span id="dqTpFullTotal">—</span></div>
           <div style="font-size:11px;color:var(--mute);margin-top:2px">incl. GST</div>
@@ -2573,7 +2608,7 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
 
       <!-- 3. PACKAGE BASIC: Package + LL -->
       <div class="dq-card pkg" id="dqPkgBasicCard">
-        <div><span class="dq-badge pkg">📦 Package + LL</span></div>
+        <div><span class="dq-badge pkg">📦 Package + LL + Owner PA</span></div>
         <div>
           <div class="dq-amount"><em>Rs.</em><span id="dqPkgBasicTotal">—</span></div>
           <div style="font-size:11px;color:var(--mute);margin-top:2px">incl. GST</div>
@@ -2599,7 +2634,7 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
 
       <!-- 4. PACKAGE FULL: Package + LL + Owner PA + Unnamed PA -->
       <div class="dq-card pkg" id="dqPkgFullCard">
-        <div><span class="dq-badge pkg">📦 Package + LL + PA</span></div>
+        <div><span class="dq-badge pkg">📦 Package + LL + All PA</span></div>
         <div>
           <div class="dq-amount"><em>Rs.</em><span id="dqPkgFullTotal">—</span></div>
           <div style="font-size:11px;color:var(--mute);margin-top:2px">incl. GST</div>
@@ -2905,6 +2940,7 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
         <label class="addon" for="hMigHff1"><input type="radio" name="hMig" id="hMigHff1" value="hff_1l" /><span class="addon-name">From Happy Family Floater Rs. 1 lakh</span><small>Year 1: 25% &middot; Year 2: 20%</small></label>
         <label class="addon" for="hMigHff"><input type="radio" name="hMig" id="hMigHff" value="hff_above" /><span class="addon-name">From Happy Family Floater above Rs. 1 lakh</span><small>5% one-time, +5% if a higher SI is opted</small></label>
         <label class="addon" for="hMigInd"><input type="radio" name="hMig" id="hMigInd" value="individual_mc" /><span class="addon-name">From Individual Mediclaim</span><small>5% one-time, +5% if a higher SI is opted</small></label>
+        <label class="addon" for="hMigBsp"><input type="radio" name="hMig" id="hMigBsp" value="bank_saathi" /><span class="addon-name">From Bank Saathi</span><small>Benefit comparison only &middot; no migration discount</small></label>
       </div>
     </div>
 
@@ -2922,6 +2958,25 @@ input[type=checkbox],input[type=radio]{accent-color:#c85100}
         <div class="s">Additional discount if customer chooses higher SI vs previous policy</div>
       </div>
       <div class="switch" id="hHigherSiSwitch"><input type="checkbox" id="hHigherSi" /></div>
+    </div>
+
+    <!-- v215: benefit comparison, existing policy against the quoted plan -->
+    <div id="hMigCmpWrap" style="display:none;margin-top:12px">
+      <div class="section-label">Benefit Comparison <span style="font-weight:400;font-size:10px;color:var(--mute);text-transform:none;letter-spacing:0">(existing policy against Sampoorna Swasthya Suraksha)</span></div>
+      <div class="field" id="hMigPrevSiWrap">
+        <label class="lbl" for="hMigPrevSi" id="hMigPrevSiLbl">Existing policy Sum Insured</label>
+        <select id="hMigPrevSi" style="width:100%;padding:12px;font-weight:600;font-size:16px"></select>
+      </div>
+      <div class="hint" id="hMigCmpHead" style="margin:0 0 8px"></div>
+      <div class="switch-row" id="hMigCmpRow">
+        <div class="info">
+          <div class="t">Add the comparison to the quote PDF</div>
+          <div class="s">A table of every benefit, existing policy against the plan quoted, printed after the premium page</div>
+        </div>
+        <div class="switch on" id="hMigCmpSwitch"><input type="checkbox" id="hMigCmp" checked /></div>
+      </div>
+      <button class="btn btn-secondary" type="button" id="hMigCmpBtn" style="width:100%;margin-top:10px">View benefit comparison</button>
+      <div id="hMigCmpTable" style="display:none;overflow-x:auto"></div>
     </div>
   </section>
 
@@ -9775,6 +9830,29 @@ window.OUM.VERIFIED = [
     </div>
   </section>
 
+  <!-- v218: previous policy is Bank Saathi - benefit comparison -->
+  <section class="card h-calc-card">
+    <div class="section-label">Previous Policy <span style="font-weight:400;font-size:10px;color:var(--mute);text-transform:none;letter-spacing:0">(if migrating from an existing policy)</span></div>
+    <label class="addon" for="yMigBsp"><input type="checkbox" id="yMigBsp" /><span class="addon-name">Previous policy is Bank Saathi</span><small>Benefit comparison only &middot; no change in premium</small></label>
+    <div id="yMigCmpWrap" style="display:none;margin-top:12px">
+      <div class="section-label">Benefit Comparison <span style="font-weight:400;font-size:10px;color:var(--mute);text-transform:none;letter-spacing:0">(existing policy against Youth Eco Care)</span></div>
+      <div class="field" id="yMigPrevSiWrap">
+        <label class="lbl" for="yMigPrevSi" id="yMigPrevSiLbl">Existing policy Sum Insured</label>
+        <select id="yMigPrevSi" style="width:100%;padding:12px;font-weight:600;font-size:16px"></select>
+      </div>
+      <div class="hint" id="yMigCmpHead" style="margin:0 0 8px"></div>
+      <div class="switch-row" id="yMigCmpRow">
+        <div class="info">
+          <div class="t">Add the comparison to the quote PDF</div>
+          <div class="s">A table of every benefit, existing policy against the plan quoted, printed after the premium page</div>
+        </div>
+        <div class="switch on" id="yMigCmpSwitch"><input type="checkbox" id="yMigCmp" checked /></div>
+      </div>
+      <button class="btn btn-secondary" type="button" id="yMigCmpBtn" style="width:100%;margin-top:10px">View benefit comparison</button>
+      <div id="yMigCmpTable" style="display:none;overflow-x:auto"></div>
+    </div>
+  </section>
+
   <section class="card h-calc-card">
     <div class="section-label">Discounts</div>
 
@@ -10275,15 +10353,22 @@ const RATES = {
     llPaidDriver: { privateCar:50, commercial:50, pccv:50, twoWheeler:null, twoWheelerHire:50, misc:50 },
     llNFPPPerEmp: { commercial:75, pccv:75, misc:75 }, // GCCV/PCCV/Misc: Rs. 75 per Non-Fare-Paying-Person
     paUnnamedPerLakh: 50,
-    paUnnamedMaxSI:   { privateCar:200000, commercial:200000, pccv:200000, twoWheeler:200000, twoWheelerHire:200000, misc:200000 },   /* 2W pillion up to Rs.2 lakh (INLIAS offers it) */
-    // Per-SI rates (decimal of SI). 2W pillion = Rs. 0.70 per mille (Rs. 70 per Rs. 1L) per Excel sheet (P5 = 0.7×SI/1000).
+    /* v216, Section II of the four-layer structure (15-12-2026), per person a year. Private car: Rs.50, confirmed by INLIAS [policy ref] (50 x 7 = 350).
+       v220: Head Office FSD V1.1 for INLIAS (08-12-2026) gives both classes: Rs.50 per seat a year including the driver, and one rate for the whole long term. */
+    sec2PerPerson: { privateCar:50, twoWheeler:50 },
+    sec2LongTerm:  { privateCar:{ 3:144 }, twoWheeler:{ 5:226 } },          /* per seat for the term (the 4 and 6 year rates are for a product not launched yet) */
+    paUnLongTerm:  { privateCar:{ 3:0.00035 }, twoWheeler:{ 5:0.0009 } },   /* Rs.35 / Rs.90 per lakh per seat for the term */
+    paUnnamedMinSI:   { privateCar:200000, twoWheeler:200000 },             /* v220: Section III(ii) runs from Rs.2 lakh to Rs.15 lakh; other classes start at Rs.1 lakh */
+    paUnnamedMaxSI:   { privateCar:1500000, commercial:200000, pccv:200000, twoWheeler:1500000, twoWheelerHire:200000, misc:200000 },
+    // Per-SI rates (decimal of SI). 2W for hire = Rs. 0.70 per mille (Rs. 70 per Rs. 1L) per Excel sheet (P5 = 0.7×SI/1000).
     // PA for Un-named Persons — the tariff prints these as "%o" (per MILLE, i.e.
     // per Rs.1,000 of SI), NOT per cent: 2-Wheeler 0.70%o, Private Car 0.50%o,
     // GCV / PCCV / Misc 0.60%o.  pccv was coded 0.006 = 0.60 PER CENT, ten times
     // the tariff; commercial had no entry at all and fell through to the
     // Rs.50-per-lakh default (0.50%o) instead of 0.60%o.
-    paUnnamedRate:    { privateCar:0.0005, commercial:0.0006, pccv:0.0006,
-                        twoWheeler:0.0007, twoWheelerHire:0.0007, misc:0.0006 },
+    paUnnamedRate:    { privateCar:0.00012,   /* v219: occupants' PA, Section III(ii): INLIAS [policy ref] charges Rs.12 per lakh (7 x Rs.2 lakh = 168); was 0.50 per mille */
+                        commercial:0.0006, pccv:0.0006,
+                        twoWheeler:0.0002,   /* v220: Rs.20 per lakh per seat, FSD V1.1; was 0.70 per mille */ twoWheelerHire:0.0007, misc:0.0006 },
     // ── TPPD restriction to statutory Rs. 6,000 — premium CREDIT on TP (Excel sheets) ──
     //   2W: −Rs. 50 (1yr) / −Rs. 350 (5yr bundled) · Pvt Car: −Rs. 100 (1yr) / −Rs. 300 (3yr bundled)
     //   GCCV: −Rs. 200 (when TPPD limited instead of Rs. 7.5L)
@@ -11174,7 +11259,7 @@ setupSingleSelectChips('ncbPrevChips', v=>{ ncbInput.prev = parseInt(v, 10); ncb
 setupSingleSelectChips('ncbClaimChips', v=>{ ncbInput.claim = v === 'yes'; ncbChanged(); scheduleAutoCalc(); });
 ncbSync();
 
-setupSingleSelectChips('paUnSiChips', v=>{ state.paUnSI = parseInt(v,10); updatePaUnPreview(); });
+$('paUnSI').addEventListener('change', e=>{ state.paUnSI = parseInt(e.target.value,10); updatePaUnPreview(); scheduleAutoCalc(); });
 setupSingleSelectChips('fuelChips', v=>{ state.fuel = v; updateFuelHint(); renderAddons(); scheduleAutoCalc(); });
 setupSingleSelectChips('nilDepDiscChips', v=>{
   _nilDepManual = true;
@@ -11213,7 +11298,7 @@ setupSingleSelectChips('nilDepDiscChips', v=>{
 
 // ── TP / Liability Cover Term selectors (separate term per cover) ──
 setupSingleSelectChips('cpaTermChips',  v=>{ state.cpaTerm  = v; scheduleAutoCalc(); });
-setupSingleSelectChips('paUnTermChips', v=>{ state.paUnTerm = v; scheduleAutoCalc(); });
+setupSingleSelectChips('paUnTermChips', v=>{ state.paUnTerm = v; updatePaUnPreview(); scheduleAutoCalc(); });
 setupSingleSelectChips('llTermChips',   v=>{ state.llTerm   = v; scheduleAutoCalc(); });
 function syncTpTermRow(){
   const row = $('tpTermRow');
@@ -12247,7 +12332,7 @@ function updateZoneHint(){
 /* ── Brand-new vehicle → auto-select the bundled long-term Package ──
    When the registration date is today (a vehicle bought today), Private Car and
    Two-Wheeler are sold as a bundled 1+3 / 1+5 package. Auto-select Comprehensive
-   (Package) with a 3-yr term for Private Car and a 5-yr term for Two-Wheeler.
+   (Package) with a 3-yr term for Private Car and a 5-yr term for Two-Wheeler; TP Only stays TP Only.
    Only fires for a today's-date registration and only for these two classes;
    the user can still override the term afterwards. */
 function autoBundleForNewVehicle(){
@@ -12261,7 +12346,9 @@ function autoBundleForNewVehicle(){
   let changed = false;
   if(isToday){
     // Brand-new vehicle → bundled long-term Package (Comprehensive + 3/5 yr).
-    if($('polComp') && !$('polComp').checked){ $('polComp').checked = true; changed = true; }
+    /* v221: a TP Only choice is kept (it takes the long term below). Only a standalone OD, which a new vehicle cannot have,
+       moves to Package, and the change is announced so the IDV box and covers follow it. */
+    if($('polOD') && $('polOD').checked){ $('polComp').checked = true; $('polComp').dispatchEvent(new Event('change', { bubbles:true })); changed = true; }
     if(state.policyTerm !== bundledTerm){ state.policyTerm = bundledTerm; changed = true; }
   } else if(state.policyTerm === bundledTerm){
     // Not registered today (a renewal / used vehicle) → don't leave a stale bundled
@@ -12865,10 +12952,11 @@ document.querySelectorAll('.vehicle-tab').forEach(btn=>{
     _imt23ManualOff = false;
     _rsaManualOff = false; _rsaTpWanted = false;
     _addonsDropped = [];     /* a different class is a different set of covers */
+    cpaAuto();
     updatePassengerField();
     updateAll();
     autoBundleForNewVehicle();
-    updatePaUnSiChips();
+    updatePaUnSiList();
     scheduleAutoCalc();
   });
 });
@@ -12888,10 +12976,11 @@ document.querySelectorAll('input[name="pccvCat"]').forEach(r=>{
 document.querySelectorAll('input[name="twUse"]').forEach(r=>{
   r.addEventListener('change',()=>{
     state.vehicleType = r.value==='hire' ? 'twoWheelerHire' : 'twoWheeler';
+    cpaAuto();
     updatePassengerField();
     updateAll();
     autoBundleForNewVehicle();
-    updatePaUnSiChips();
+    updatePaUnSiList();
     scheduleAutoCalc();
   });
 });
@@ -13026,8 +13115,72 @@ function updateTyreHint(){
     hint.textContent = 'Enter IDV and registration date to see estimate';
   }
 }
+/* v216: four-layer structure w.e.f. 15-12-2026 - private cars and private two-wheelers only.
+   Section I third party, II legal liability to occupants / pillion, III(i) owner PA, III(ii) occupants' PA, IV own damage. */
+function fourLayer(vt){ return vt === 'privateCar' || vt === 'twoWheeler'; }
+/* persons charged when nothing is typed: every seat including the driver, as INLIAS charges both occupant covers (v219 private car, v220 two-wheeler) */
+function occDefault(){ return fourLayer(state.vehicleType) ? Math.max(seatCapacity(), 1) : 1; }
+function occCountNow(){ const n = parseInt(($('occCount') || {}).value, 10) || 0; return n > 0 ? Math.min(n, Math.max(seatCapacity(), 1)) : occDefault(); }
+/* the occupants' PA count follows the seating capacity until the agent changes it */
+let _paUnAuto = 1;
+function syncPaUnPax(){
+  const px = $('paUnPax'); if(!px) return;
+  if(parseInt(px.value, 10) === _paUnAuto){ px.value = String(occDefault()); updatePaUnPreview(); }
+  _paUnAuto = occDefault();
+}
+/* a typed rate is per person a year; null = the published rate for the term */
+function occRateNow(){ const v = ($('occRate') || {}).value; const n = parseFloat(v); return (v !== '' && n >= 0) ? n : null; }
+function sec2Rate(vt, years){ return (RATES.optional.sec2LongTerm[vt] || {})[years] || (RATES.optional.sec2PerPerson[vt] || 0) * years; }
+/* v216: Owner PA is mandatory, so it comes on by itself on every class and preset. It can be switched off only with one of the
+   two reasons the policy wording allows; the reason belongs to that quote and is cleared on a change of class. */
+function cpaAuto(){
+  state.switches.cpa = true; if($('cpaWhy')) $('cpaWhy').value = '';
+  const sw = document.querySelector('#cpaRow .switch[data-key="cpa"]');
+  if(sw){ sw.classList.add('on'); (sw.querySelector('input') || {}).checked = true; }
+  syncCpaWhy();
+}
+function syncCpaWhy(){
+  const w = $('cpaWhyWrap'); if(!w) return;
+  if(state.switches.cpa) $('cpaWhy').value = '';
+  w.style.display = (!state.switches.cpa && !($('polOD') && $('polOD').checked)) ? '' : 'none';
+}
+if($('cpaWhy')) $('cpaWhy').addEventListener('change', scheduleAutoCalc);
+function syncFourLayerRows(){
+  syncCpaWhy(); syncPaUnPax();
+  const vt = state.vehicleType, on = fourLayer(vt), tw = vt === 'twoWheeler', who = tw ? 'Pillion Rider' : 'Occupants';
+  const set = (id, t) => { const e = $(id); if(e) e.textContent = t; };
+  const ow = $('occWrap');
+  if(ow){
+    if(ow.dataset.vt !== vt){
+      ow.dataset.vt = vt; $('occCount').value = ''; $('occRate').value = '';
+      if(tw && state.switches.paUn) $('paUnPax').value = String(occDefault());   /* the count belonged to the previous class */
+      /* the two-wheeler never charged this switch before v216: one left on from another class must not add a cover nobody wanted */
+      if(tw && state.switches.llDrv){
+        state.switches.llDrv = false;
+        const sw = document.querySelector('#llRow .switch[data-key="llDrv"]');
+        if(sw){ sw.classList.remove('on'); (sw.querySelector('input') || {}).checked = false; }
+      }
+    }
+    ow.style.display = on ? 'flex' : 'none';
+    if(on){ $('occCount').placeholder = String(occDefault()); $('occRate').placeholder = String(RATES.optional.sec2PerPerson[vt]); }
+  }
+  set('cpaRowTitle', on ? 'Section III(i) \u2014 PA Cover for Owner-Insured' : 'Compulsory PA to Owner-Driver');
+  set('cpaRowHint', on ? 'Rs. 15 lakh, mandatory. Off only if the owner already has PA cover or the vehicle is owned by a company / firm' : 'Mandatory. Off only if the owner already has PA cover or the vehicle is owned by a company / firm');
+  set('paUnRowTitle', on ? 'Section III(ii) \u2014 PA Cover for ' + who : 'PA for Un-named Persons');
+  set('paUnRowHint', on ? 'Optional. Rs. ' + Math.round(RATES.optional.paUnnamedRate[vt] * 100000) + ' per Rs. 1 lakh a year on every seat incl. driver, Rs. 2 lakh to Rs. 15 lakh per person' : 'Rs. 60 per Rs. 1 Lakh SI per person. Max Rs. 2 Lakh.');
+  set('paUnPaxLbl', on ? 'Persons' : 'Passengers');
+  set('paUnTermLbl', on ? 'PA for ' + who + ' (Section III ii)' : 'PA Unnamed');
+  set('llTermLbl', on ? 'Legal Liability to ' + who + ' (Section II)' : 'LL Paid Driver');
+  if($('optFormRow')) $('optFormRow').style.display = (on && !($('polOD') && $('polOD').checked)) ? 'flex' : 'none';
+  if(on){
+    set('llRowTitle', 'Section II \u2014 Legal Liability to ' + who);
+    set('llRowHint', 'Optional. Occupants and the insured\'s employees, up to the seating capacity incl. driver. Not covered here: the owner, parents / spouse / children, and any driver who is not the insured\'s employee. ' + 'Rs. ' + RATES.optional.sec2PerPerson[vt] + ' per person a year, charged on every seat unless you enter another number');
+    /* both optional covers can be taken on a Liability Only policy as well */
+    if(!($('polOD') && $('polOD').checked)) ['llRow', 'paUnRow'].forEach(id => { const e = $(id); if(e) e.classList.add('visible'); });
+  }
+}
 function updateLLRow(){
-  $('llRow').style.display = state.vehicleType==='twoWheeler' ? 'none' : '';
+  $('llRow').style.display = ($('polOD') && $('polOD').checked && fourLayer(state.vehicleType)) ? 'none' : '';
 
   // GCCV (commercial) AND PCCV both use a flexible "members/persons" count
   // for LL to Paid Driver, plus the LL to NFPP row.
@@ -13068,6 +13221,7 @@ function updateLLRow(){
       if(cnt) cnt.value = '';
     }
   }
+  syncFourLayerRows();
 }
 /* the classes the 5% Nil Dep renewal discount is given to (the key keeps its old GCCV name so a
    saved quote still carries the switch) */
@@ -13195,47 +13349,47 @@ function updateImt23Row(){
   updateGCVSurchargeVisibility();
 }
 
-function updatePaUnSiChips(){
-  const maxSI = RATES.optional.paUnnamedMaxSI[state.vehicleType];
-  const chips = $('paUnSiChips').querySelectorAll('.chip');
-  chips.forEach(c=>{
-    const v = parseInt(c.dataset.value,10);
-    c.disabled = v > maxSI;
-    if(c.disabled && c.classList.contains('active')){
-      c.classList.remove('active');
-      const first = Array.from(chips).find(x=>!x.disabled);
-      if(first){ first.classList.add('active'); state.paUnSI = parseInt(first.dataset.value,10); }
-    }
-  });
-  if(state.paUnSI > maxSI){ state.paUnSI = maxSI; }
+/* sum insured per person for PA to occupants / un-named persons, kept inside the range of the class */
+function paUnSiFit(vt, si){ const o = RATES.optional; return Math.min(Math.max(si || 0, o.paUnnamedMinSI[vt] || 100000), o.paUnnamedMaxSI[vt] || 200000); }
+function updatePaUnSiList(){
+  const el = $('paUnSI'), vt = state.vehicleType, lo = paUnSiFit(vt, 0), hi = paUnSiFit(vt, Infinity);
+  if(el.dataset.vt !== vt){
+    el.dataset.vt = vt;
+    el.innerHTML = Array.from({ length:(hi - lo) / 100000 + 1 }, (_, i) => lo + i * 100000).map(v => `<option value="${v}">Rs. ${v/100000} Lakh</option>`).join('');
+    state.paUnSI = lo;   /* a new class starts from its lowest sum insured, never from the previous vehicle's */
+  }
+  state.paUnSI = paUnSiFit(vt, state.paUnSI);
+  el.value = String(state.paUnSI);
   updatePaUnPreview();
 }
 
 function updatePaUnPreview(){
   const pax = parseInt($('paUnPax').value,10) || 0;
-  const prem = getPaUnnamedPremium(state.vehicleType, pax, state.paUnSI);
-  const perSiRate = RATES.optional.paUnnamedRate && RATES.optional.paUnnamedRate[state.vehicleType];
+  const yrs = parseInt(state.paUnTerm, 10) || 1;
+  const prem = getPaUnnamedPremium(state.vehicleType, pax, state.paUnSI, yrs);
+  const perSiRate = paUnRateFor(state.vehicleType, yrs);
   const rateText = state.vehicleType === 'pccv' ? '0.60% of SI'
-                 : perSiRate ? `${(perSiRate*100).toFixed(2)}% of SI`
+                 : perSiRate ? `Rs. ${Math.round(perSiRate*100000)} per Rs. 1 lakh${yrs > 1 ? ' for ' + yrs + ' years' : ''}`
                  : `Rs. ${RATES.optional.paUnnamedPerLakh} per Rs. 1L`;
   $('paUnPreview').innerHTML = `<strong>Premium: Rs. ${prem}</strong> · ${pax} pax × ${rateText}`;
 }
+['occCount', 'occRate'].forEach(id => { if($(id)) $(id).addEventListener('input', scheduleAutoCalc); });
+if($('occCount')) $('occCount').addEventListener('change', e => { if(parseInt(e.target.value, 10) > seatCapacity()) e.target.value = String(seatCapacity()); });   /* never more than the RC seating capacity */
 
 /* PA for Un-named Persons — hidden for SAOD (liability-side cover) and for
-   Misc / PCCV (not offered for those classes). */
+   Misc / PCCV / GCCV (not offered for those classes; GCCV stopped on 15-12-2026, v216). */
+function paUnOffered(vt){ return vt === 'privateCar' || vt === 'twoWheeler' || vt === 'twoWheelerHire'; }
 function updatePaUnRowVisibility(){
   const row = $('paUnRow');
   if(!row) return;
   const isSAOD = $('polOD') && $('polOD').checked;
-  /* Goods carrying vehicles do carry the cover (tariff rate 0.60 per mille, the same table as
-     the other classes); it is still not offered for Misc and PCCV. */
-  const vehBlocked = (state.vehicleType==='misc' || state.vehicleType==='pccv');
+  const vehBlocked = !paUnOffered(state.vehicleType);
   const hide = isSAOD || vehBlocked;
   row.style.display = hide ? 'none' : '';
   if(hide){
     state.switches.paUn = false;
     const inp = row.querySelector('input[type="checkbox"]');
-    if(inp) inp.checked = false;
+    if(inp){ inp.checked = false; inp.closest('.switch').classList.remove('on'); }
     if($('paUnExpand')) $('paUnExpand').classList.remove('show');
   }
 }
@@ -13260,11 +13414,17 @@ document.querySelectorAll('input[name="policy"]').forEach(r=>{
   r.addEventListener('change',()=>{
     // OD-related sections show for Package + SAOD, hidden only for TP Only
     const showOD = $('polComp').checked || $('polOD').checked;
+    /* v221: a quick quote of another policy type is no longer what is on the form */
+    const mp = MOTOR_PRESETS.find(p => p.key === state.motorPreset);
+    if(mp && mp.policy !== ($('polComp').checked ? 'comprehensive' : $('polOD').checked ? 'odOnly' : 'thirdParty')){
+      state.motorPreset = null; document.querySelectorAll('#motorPresets .preset-chip.active').forEach(b => b.classList.remove('active'));
+    }
     document.querySelectorAll('.comp-only').forEach(el=>el.classList.toggle('visible', showOD));
     // PA + LL covers belong to the liability side — they don't apply to
     // Standalone OD, so hide them for SAOD.
     const isSAOD = $('polOD') && $('polOD').checked;
     if($('cpaRow'))  $('cpaRow').style.display  = isSAOD ? 'none' : '';
+    syncFourLayerRows();
     updatePaUnRowVisibility();
     if(isSAOD){
       if($('llRow'))     $('llRow').style.display     = 'none';
@@ -13360,11 +13520,11 @@ function addonClassBlocked(a, vehicleType, paxCount){
   return false;
 }
 function seatCapacity(){ const v = parseInt(($('seatCap')||{}).value, 10); return v > 0 ? v : (SEAT_DEFAULTS[state.vehicleType] || 5); }
-function syncSeatDefault(){ const e = $('seatCap'); if(!e) return; if(e.dataset.vt !== state.vehicleType){ e.dataset.vt = state.vehicleType; e.value = SEAT_DEFAULTS[state.vehicleType] || 5; /* v208: the class default lands a moment after the class change; the taxi discount band reads it */ if(!state.hasCalcedOnce && typeof scheduleAutoCalc === 'function') scheduleAutoCalc(); } }
+function syncSeatDefault(){ const e = $('seatCap'); if(!e) return; if(e.dataset.vt !== state.vehicleType){ e.dataset.vt = state.vehicleType; e.value = SEAT_DEFAULTS[state.vehicleType] || 5; syncFourLayerRows(); /* v208: the class default lands a moment after the class change; the taxi discount band reads it */ if(!state.hasCalcedOnce && typeof scheduleAutoCalc === 'function') scheduleAutoCalc(); } }
 
 /* ── Quick quote presets: one tap sets policy type, PA switches and add-ons, then rates ── */
 const MOTOR_PRESETS = [
-  { key:'tpOnly',    name:'TP only',                 desc:'Liability only \u00b7 LL to paid driver \u00b7 no PA',          policy:'thirdParty',    sw:{ cpa:false, paUn:false, llDrv:true }, addons:[], term:'1yr' },
+  { key:'tpOnly',    name:'TP only',                 desc:'Liability only \u00b7 Owner PA \u00b7 paid driver',          policy:'thirdParty',    sw:{ cpa:true,  paUn:false, llDrv:true }, addons:[], term:'1yr' },
   { key:'tpPA',      name:'TP + PA',                 desc:'Liability \u00b7 Owner PA \u00b7 unnamed PA \u00b7 paid driver', policy:'thirdParty',    sw:{ cpa:true,  paUn:true,  llDrv:true }, addons:[], term:'1yr' },
   { key:'pkgBasic',  name:'Package basic',           desc:'OD + TP \u00b7 Owner PA \u00b7 unnamed PA \u00b7 paid driver',   policy:'comprehensive', sw:{ cpa:true,  paUn:true,  llDrv:true }, addons:[] },
   { key:'pkgNilDep', name:'Package + Nil Dep',       desc:'Basic package with Nil Depreciation',                            policy:'comprehensive', sw:{ cpa:true,  paUn:true,  llDrv:true }, addons:['nilDep'] },
@@ -13397,9 +13557,9 @@ function renderMotorPresets(){
   const cls = ({ privateCar:'private car', twoWheeler:'two-wheeler', twoWheelerHire:'two-wheeler (hire)', pccv:'passenger carrier', commercial:'goods carrier', misc:'misc. vehicle' })[state.vehicleType] || state.vehicleType;
   host.innerHTML = MOTOR_PRESETS.map(p => {
     /* PA to un-named passengers is not offered on passenger / goods carriers; LL to paid driver does not apply to private two-wheelers */
-    const paOk = !(state.vehicleType === 'pccv' || state.vehicleType === 'commercial');
-    const llOk = state.vehicleType !== 'twoWheeler';
-    const tpBits = (p.sw.cpa ? ' \u00b7 Owner PA' : '') + (p.sw.paUn && paOk ? ' \u00b7 unnamed PA' : '') + (p.sw.llDrv && llOk ? ' \u00b7 paid driver' : '') + (!p.sw.cpa && !p.sw.paUn ? ' \u00b7 no PA' : '');
+    const paOk = paUnOffered(state.vehicleType);
+    const llOk = state.vehicleType !== 'twoWheeler', l4 = fourLayer(state.vehicleType);
+    const tpBits = (p.sw.cpa ? ' \u00b7 Owner PA' : '') + (p.sw.paUn && paOk ? (l4 ? ' \u00b7 occupants PA' : ' \u00b7 unnamed PA') : '') + (p.sw.llDrv && llOk ? (l4 ? ' \u00b7 occupants liability' : ' \u00b7 paid driver') : '') + (!p.sw.cpa && !p.sw.paUn ? ' \u00b7 no PA' : '');
     let desc;
     if(p.policy === 'comprehensive'){
       const keys = presetAddonKeys(p);
@@ -13431,13 +13591,14 @@ function applyMotorPreset(key){
   }
   Object.keys(p.sw).forEach(k => {
     const sw = document.querySelector('#sectionMotor .switch[data-key="'+k+'"]'); if(!sw) return;
-    if(!!state.switches[k] !== p.sw[k]) sw.click();
+    const want = (k === 'llDrv' && state.vehicleType === 'twoWheeler') ? false : p.sw[k];   /* pillion liability stays the customer's own choice */
+    if(!!state.switches[k] !== want) sw.click();
   });
-  /* seats: unnamed PA on every seat other than the driver; passenger count for passenger carriers.
+  /* seats: unnamed PA on every seat other than the driver (private car and two-wheeler: every seat, v219 / v220); passenger count for passenger carriers.
      The passenger count decides IMT-23 eligibility and, through it, Nil Depreciation, so a figure
      the agent has already entered is never overwritten - the preset only fills a box still sitting
      at its default of 1 or left empty. */
-  const seats = seatCapacity(), others = Math.max(1, seats - 1);
+  const seats = seatCapacity(), others = Math.max(1, seats - 1), paPersons = fourLayer(state.vehicleType) ? seats : others;
   if(state.vehicleType === 'pccv' || state.vehicleType === 'twoWheelerHire'){
     const pc = $('paxCount');
     const typed = pc ? (parseInt(pc.value, 10) || 0) : 0;
@@ -13447,7 +13608,7 @@ function applyMotorPreset(key){
       pc.dispatchEvent(new Event('change', { bubbles:true }));
     }
   }
-  if(state.switches.paUn){ const px = $('paUnPax'); if(px && parseInt(px.value,10) !== others){ px.value = String(others); px.dispatchEvent(new Event('input', { bubbles:true })); } }
+  if(state.switches.paUn){ const px = $('paUnPax'); if(px && parseInt(px.value,10) !== paPersons){ px.value = String(paPersons); px.dispatchEvent(new Event('input', { bubbles:true })); } }
   if(typeof renderAddons === 'function') renderAddons();
   const isVisible = i => i.offsetParent !== null || (i.closest('label') && i.closest('label').offsetParent !== null);
   let towingDone = false;
@@ -13477,7 +13638,11 @@ document.querySelectorAll('#sectionMotor .switch').forEach(s=>{
     if(key==='imt23') _imt23ManualOff = !state.switches[key];
     s.classList.toggle('on', state.switches[key]);
     (s.querySelector('input')||{}).checked = state.switches[key];
-    if(key==='paUn'){ $('paUnExpand').classList.toggle('show', state.switches[key]); }
+    if(key==='cpa') syncCpaWhy();
+    if(key==='paUn'){
+      $('paUnExpand').classList.toggle('show', state.switches[key]);
+      updatePaUnPreview();
+    }
     if(key==='geoExt'){ $('geoExtExpand').classList.toggle('show', state.switches[key]); updateGeoExtPreview(); }
     // Nil Depreciation eligibility for Misc/GCCV depends on IMT-23, so the
     // add-on cards have to be redrawn when the user toggles it by hand.
@@ -13518,7 +13683,7 @@ if($('trailerCoverType')){
 }
 if($('trailerCoverIDV')) $('trailerCoverIDV').addEventListener('input', ()=>scheduleAutoCalc());
 /* v208: seating capacity had no listener at all; the taxi discount band (up to 6 / over 6 seats) and the passenger cover read it */
-if($('seatCap')) $('seatCap').addEventListener('input', ()=>{ pccvCabLimit(); scheduleAutoCalc(); });
+if($('seatCap')) $('seatCap').addEventListener('input', ()=>{ pccvCabLimit(); syncFourLayerRows(); scheduleAutoCalc(); });
 
 $('ccSlab').addEventListener('change', ()=>{ renderZones(); updateImt23Row(); updateDiscountHint(); updateGCVSurchargeVisibility(); updateAutoCcBandField(); updateLiabSpecialFields(); autoFillGVW(); renderAddons(); scheduleAutoCalc(); });
 
@@ -14096,10 +14261,13 @@ window.motorRatesProbe = {
                                   return e ? e.rate : null; }
 };
 window.paUnnamedMaxSIFor = paUnnamedMaxSIFor;
-function getPaUnnamedPremium(vehicleType, pax, si){
-  const rate = RATES.optional.paUnnamedRate && RATES.optional.paUnnamedRate[vehicleType];
-  if(rate) return Math.round(pax * si * rate);
-  return Math.round(pax * (si/100000) * RATES.optional.paUnnamedPerLakh);
+/* rate for the whole term: the published long-term rate where there is one, else the yearly rate x years */
+function paUnRateFor(vehicleType, years){
+  const y = years || 1, o = RATES.optional;
+  return (o.paUnLongTerm[vehicleType] || {})[y] || (o.paUnnamedRate[vehicleType] || o.paUnnamedPerLakh / 100000) * y;
+}
+function getPaUnnamedPremium(vehicleType, pax, si, years){
+  return Math.round(pax * si * paUnRateFor(vehicleType, years));
 }
 function updatePassengerField(){
   const show = state.vehicleType === 'twoWheelerHire' || state.vehicleType === 'pccv';
@@ -14220,6 +14388,9 @@ function calculate(silent=false){
     nilDepDiscount: Math.min(Math.max(parseFloat(state.nilDepDiscount) || 0, 0), nilDepDiscCapFor(state.vehicleType)),
     paUnPax:      parseInt($('paUnPax').value,10) || 0,
     paUnSI:       state.paUnSI,
+    occCount:     occCountNow(),
+    occRate:      occRateNow(),
+    cpaWhy:       $('cpaWhy') ? $('cpaWhy').value : '',
     llNFPPCount:  parseInt($('llNFPPCount').value, 10) || 0,
     geoExtOD:     Math.max(0, parseInt(($('geoExtOD') && $('geoExtOD').value) || '0', 10) || 0),
     geoExtTP:     Math.max(0, parseInt(($('geoExtTP') && $('geoExtTP').value) || '0', 10) || 0),
@@ -14266,7 +14437,13 @@ function calculate(silent=false){
   }
   if(data.policyType !== 'thirdParty' && (!data.idv || data.idv <= 0)){ markError('idv','Enter IDV'); ok=false; }
   if((data.vehicleType === 'twoWheelerHire' || data.vehicleType === 'pccv') && data.paxCount <= 0){ markError('paxCount','Enter passenger count'); ok=false; }
-  if(!ok){ if(!silent){ toast('Please fill required fields'); motorShowFirstError(); } return; }
+  if(!data.switches.cpa && data.policyType !== 'odOnly' && !isTrailerSlab(data.vehicleType, data.slab) && !data.cpaWhy){ markError('cpaWhy','Owner PA is mandatory: select the reason or switch it on'); ok=false; }
+  if(!ok){
+    const why = (document.querySelector('#sectionMotor .field.has-error .error') || {}).textContent || 'Please fill required fields';
+    oiclHold('sectionMotor', why);
+    if(!silent){ toast(why); motorShowFirstError(); }
+    return;
+  }
   if(_motorValidateOnly) return true;   /* v206 (B6): required-field pass only */
 
   const ageMonths = getAgeMonths();
@@ -15126,27 +15303,30 @@ function calculate(silent=false){
     const cpaAmt = cpaCfg[cpaTermKey] !== undefined
       ? cpaCfg[cpaTermKey]
       : (cpaCfg['1yr'] || 0) * cpaYears;
-    extras.items.push({ name:`Compulsory PA — Owner-Driver${_yrLabel(cpaYears)}`, amount:cpaAmt, termYears:cpaYears });
+    extras.items.push({ name: fourLayer(data.vehicleType) ? `Compulsory PA — Owner-Insured, Section III(i)${_yrLabel(cpaYears)}` : `Compulsory PA — Owner-Driver${_yrLabel(cpaYears)}`, sec:'IIIi', amount:cpaAmt, termYears:cpaYears });
     extras.total += cpaAmt;
   }
   // PA for Un-named Persons: goods carrying vehicles do carry it (tariff 0.60 per mille), so only
   // PCCV, where the passengers are fare paying and covered on the liability side, and trailers
   // are excluded. Reported from the field 15-09-2026: the cover could not be added to a GCCV.
-  const paUnVehAllowed = !(data.vehicleType==='pccv' || isTrailer);
+  const paUnVehAllowed = paUnOffered(data.vehicleType) && !isTrailer;
   if(paUnVehAllowed && data.switches.paUn && hasTP && data.paUnPax > 0 && data.paUnSI > 0){
-    const maxSI = RATES.optional.paUnnamedMaxSI[data.vehicleType];
-    const si = Math.min(data.paUnSI, maxSI);
-    const amt1yr = getPaUnnamedPremium(data.vehicleType, data.paUnPax, si);
-    const amt = amt1yr * paUnYears;
+    const si = paUnSiFit(data.vehicleType, data.paUnSI);
+    const amt = getPaUnnamedPremium(data.vehicleType, data.paUnPax, si, paUnYears);
     if(amt > 0){
-      const paRate = RATES.optional.paUnnamedRate && RATES.optional.paUnnamedRate[data.vehicleType];
-      const paPerLakh = paRate ? Math.round(paRate * 100000) : RATES.optional.paUnnamedPerLakh;
-      const paLabel = `PA Un-named (${data.paUnPax} pax × Rs. ${si/100000}L × Rs. ${paPerLakh}${_yrLabel(paUnYears)})`;
-      extras.items.push({ name:paLabel, amount:amt, termYears:paUnYears });
+      const paPerLakh = Math.round(paUnRateFor(data.vehicleType, paUnYears) * 100000);
+      const paLabel = `${!fourLayer(data.vehicleType) ? 'PA Un-named' : 'PA to ' + (data.vehicleType === 'twoWheeler' ? 'Pillion' : 'Occupants') + ', Section III(ii)'} (${data.paUnPax} pax × Rs. ${si/100000}L × Rs. ${paPerLakh}${_yrLabel(paUnYears)})`;
+      extras.items.push({ name:paLabel, sec:'IIIii', persons:data.paUnPax, si:si, amount:amt, termYears:paUnYears });
       extras.total += amt;
     }
   }
-  if(data.switches.llDrv && hasTP && !isTrailer){
+  if(data.switches.llDrv && hasTP && fourLayer(data.vehicleType)){
+    const n2 = Math.max(parseInt(data.occCount, 10) || 1, 1);
+    const r2 = data.occRate != null ? data.occRate * llYears : sec2Rate(data.vehicleType, llYears);   /* for the term */
+    const amt2 = Math.round(n2 * r2);
+    extras.items.push({ name:`Legal Liability to ${data.vehicleType === 'twoWheeler' ? 'Pillion' : 'Occupants'}, Section II (${n2} × Rs. ${r2}${_yrLabel(llYears)})`, sec:'II', persons:n2, amount:amt2, termYears:llYears });
+    extras.total += amt2;
+  } else if(data.switches.llDrv && hasTP && !isTrailer){
     const ll = RATES.optional.llPaidDriver[data.vehicleType];
     if(ll){
       const isFlexLL = (data.vehicleType === 'commercial' || data.vehicleType === 'pccv' || data.vehicleType === 'misc');
@@ -15372,7 +15552,7 @@ function calculate(silent=false){
     fuelCfg, generatedAt: new Date()
   };
   state.hasCalcedOnce = true;
-  renderResult(state.lastQuote, silent);
+  renderResult(state.lastQuote, silent); oiclFresh('sectionMotor');
 
   $('calcBtn').classList.add('live');
   $('calcBtnLabel').textContent = 'Live · Recalculate';
@@ -15831,9 +16011,9 @@ function generatePDF(q, docOverride){
 
   // ── resolve premium items ──
   const epItem    = (q.addons&&q.addons.items||[]).find(a=>a.key==='engineProtect');
-  const cpaItem   = q.extras.items.find(e=>e.name.includes('Compulsory PA')||e.name.includes('Owner PA'));
-  const llItem    = q.extras.items.find(e=>e.name.includes('Paid Driver'));
-  const paUnItem  = q.extras.items.find(e=>e.name.includes('Un-named')||e.name.includes('Unnamed'));
+  const cpaItem   = q.extras.items.find(e=>e.sec==='IIIi'||e.name.includes('Compulsory PA')||e.name.includes('Owner PA'));
+  const llItem    = q.extras.items.find(e=>e.sec==='II'||e.name.includes('Paid Driver'));
+  const paUnItem  = q.extras.items.find(e=>e.sec==='IIIii'||e.name.includes('Un-named')||e.name.includes('Unnamed'));
   const imt23Item = q.extras.items.find(e=>e.name.includes('IMT 23'));
   const transferItem = q.extras.items.find(e=>e.name.includes('Transfer'));
   const geoItem    = q.extras.items.find(e=>e.geoTP || (e.name && e.name.includes('Geographical')));
@@ -15962,8 +16142,7 @@ function generatePDF(q, docOverride){
     // ── RIGHT COLUMN ──
     let ry=colTop, rz;
     ry=bar(RX,ry,colW,'Premium Breakup');
-    if(q.data.policyType!=='thirdParty'){
-      ry=subBar(RX,ry,colW,'Section I \u2013 Own Damage'); rz=false;
+    const odRows = () => {
       // Basic OD shown as the pure IDV-rated figure. The non-electrical
       // accessory premium and the GVW surcharge are rated inside it, so they are
       // stripped out here and listed as their own additive lines — the three add
@@ -15991,6 +16170,55 @@ function generatePDF(q, docOverride){
       if(q.odElecAcc>0){ ry=row(RX,ry,colW,'Electrical Accessories', R(q.odElecAcc), {zebra:rz}); rz=!rz; }
       }
       if(q.antiTheftDiscount>0){ ry=row(RX,ry,colW,'Less: Anti-Theft Discount', '- '+R(q.antiTheftDiscount), {zebra:rz}); rz=!rz; }
+    };
+    /* add-on names as the INLIAS quote worksheet prints them (v167) */
+    const _inliasNm = { engineProtect:'Engine Protect Cover', nilDep:'Nil Depreciation Cover', consumables:'Consumables Expenses', rti:'Return To Invoice', tyreProtect:'Tyre and Rim Protector' };
+    const addonRows = () => {
+      if(epItem){ ry=row(RX,ry,colW,_inliasNm.engineProtect,R(epAmt),{zebra:rz}); rz=!rz; }
+      addonList.forEach(a=>{ const nm=_inliasNm[a.key]||(a.name||'').replace(/\s*\([\s\S]*$/,'').trim()||a.name; ry=row(RX,ry,colW,nm,R(a.amount),{zebra:rz}); rz=!rz; });
+    };
+    if(fourLayer(q.data.vehicleType)){
+      /* v216: the four sections in the order the Oriental policy schedule prints them from 15-12-2026 */
+      const put = (l, v, o) => { ry = row(RX, ry, colW, l, v, o || {zebra:rz}); rz = !rz; };
+      const head = t => { ry = subBar(RX, ry, colW, t); rz = false; };
+      const gap = () => { ry += Math.round(3*VS); };
+      const saod = q.data.policyType === 'odOnly', tpOnly = q.data.policyType === 'thirdParty', tw = q.data.vehicleType === 'twoWheeler';
+      const own = new Set([cpaItem, llItem, paUnItem].filter(Boolean));
+      const inIV = e => !tpOnly && (saod || e === transferItem);
+      const rest = q.extras.items.filter(e => !own.has(e) && e.amount);
+      const restRows = list => list.forEach(e => put(e === geoItem ? 'Geographical Extension' : (String(e.name||'').replace(/\s*\(.*?\)\s*/g,'').trim() || 'Other cover'), (e.amount<0?'- ':'')+R(Math.abs(e.amount))));
+      const sum = list => list.reduce((t, e) => t + e.amount, 0);
+      const restI = rest.filter(e => !inIV(e)), restIV = rest.filter(inIV);
+      if(!saod){
+        head('Section I \u2013 Third Party Liability');
+        put('Basic Liability Premium', R(q.tpBase));
+        if(q.fuelTPLoad>0) put(q.data.fuel==='cng' ? 'In-built Bi-Fuel CNG/LPG Cover (TP)' : q.fuelCfg.label+' TP Loading', R(q.fuelTPLoad));
+        if(q.kitTPLoad>0) put('CNG/LPG Kit TP Premium', R(q.kitTPLoad));
+        restRows(restI);
+        put('Total Section I', R((q.tpPremium||0) + sum(restI)), {total:true}); gap();
+        head('Section II \u2013 Legal Liability to ' + (tw ? 'Pillion' : 'Occupants'));
+        put(llItem && llItem.persons ? 'Persons covered: ' + llItem.persons : (tw ? 'Pillion rider' : 'Occupants'), llItem ? R(llItem.amount) : 'Not opted'); gap();
+        head('Section III \u2013 Personal Accident');
+        put('(i) Owner-Insured' + (cpaItem ? ', Rs. 15 lakh' : ''), cpaItem ? R(cpaItem.amount) : 'Not opted');
+        put('(ii) ' + (tw ? 'Pillion' : 'Occupants') + (paUnItem && paUnItem.persons ? ', ' + paUnItem.persons + ' x Rs. ' + (paUnItem.si/100000) + ' lakh' : ''), paUnItem ? R(paUnItem.amount) : 'Not opted');
+        if(cpaItem && paUnItem) put('Total Section III', R(cpaItem.amount + paUnItem.amount), {total:true});
+        gap();
+      }
+      if(tpOnly){ head('Section IV \u2013 Own Damage'); put('Loss of or damage to the vehicle', 'Not opted'); gap(); }
+      else {
+        head('Section IV \u2013 Own Damage' + (addonList.length || epItem ? ' & Add-on Covers' : ''));
+        odRows();
+        if(geoOdAmt>0) put('Add: Geographical Extension', R(geoOdAmt));
+        addonRows();
+        put('Less: No Claim Bonus ('+ncbPct+'%)', (q.ncbDiscount||0)>0 ? '- '+R(ncbSecI+ncbSecAddons) : R(0));
+        if(q.odCNGFuel>0) put('CNG/LPG Fuel Loading', R(q.odCNGFuel));
+        restRows(restIV);
+        put('Total Section IV', R(odTotalDisp + addonTotal - addonExtra + sum(restIV)), {total:true}); gap();
+      }
+    } else {
+    if(q.data.policyType!=='thirdParty'){
+      ry=subBar(RX,ry,colW,'Section I \u2013 Own Damage'); rz=false;
+      odRows();
       if(ndOD){ ry=row(RX,ry,colW,'Add: Nil Depreciation Cover', R(ndODAmt), {zebra:rz}); rz=!rz; }
       ry=row(RX,ry,colW,'Less: No Claim Bonus ('+ncbPct+'%)', ncbSecI>0?'- '+R(ncbSecI):R(0), {zebra:rz}); rz=!rz;
       if(q.odCNGFuel>0){ ry=row(RX,ry,colW,'CNG/LPG Fuel Loading', R(q.odCNGFuel), {zebra:rz}); rz=!rz; }
@@ -16026,15 +16254,13 @@ function generatePDF(q, docOverride){
     }
     if(addonList.length>0||addonExtra>0||epAmt>0||ncbSecAddons>0){
       ry=subBar(RX,ry,colW,'Section III \u2013 Add-on Covers'); rz=false;
-      /* add-on names as the INLIAS quote worksheet prints them (v167) */
-      const _inliasNm = { engineProtect:'Engine Protect Cover', nilDep:'Nil Depreciation Cover', consumables:'Consumables Expenses', rti:'Return To Invoice', tyreProtect:'Tyre and Rim Protector' };
-      if(epItem){ ry=row(RX,ry,colW,_inliasNm.engineProtect,R(epAmt),{zebra:rz}); rz=!rz; }
-      addonList.forEach(a=>{ const nm=_inliasNm[a.key]||(a.name||'').replace(/\s*\([\s\S]*$/,'').trim()||a.name; ry=row(RX,ry,colW,nm,R(a.amount),{zebra:rz}); rz=!rz; });
+      addonRows();
       if(llItem){ ry=row(RX,ry,colW,'LL Paid Driver', R(llItem.amount), {zebra:rz}); rz=!rz; }
       if(paUnItem){ ry=row(RX,ry,colW,'PA Unnamed Passenger', R(paUnItem.amount), {zebra:rz}); rz=!rz; }
       if(ncbSecAddons>0){ ry=row(RX,ry,colW,'Less: No Claim Bonus ('+ncbPct+'%) balance', '- '+R(ncbSecAddons), {zebra:rz}); rz=!rz; }
       ry=row(RX,ry,colW,'Total Add-on Premium', R(addonTotal), {total:true});
       ry+=Math.round(3*VS);
+    }
     }
     ry=subBar(RX,ry,colW,'Final Premium Summary'); rz=false;
     if(q.vintageDiscount>0){ ry=row(RX,ry,colW,'Less: Vintage Discount', '- '+R(q.vintageDiscount), {zebra:rz}); rz=!rz; }
@@ -16116,10 +16342,13 @@ function generatePDF(q, docOverride){
   const safeName = (q.data.customerName||'Customer').replace(/[^a-zA-Z0-9]/g,'_').slice(0,30);
   const clsCode  = vehicleClassCode(q.data.vehicleType);
   const covCode  = { package:'PACKAGE', bundled:'BUNDLED', saod:'SAOD', tp:'LIABILITY' }[motorPolicyKind(q)];
+  /* v216: the Customer Option Form, English only because it is signed and becomes part of the policy */
+  try{ if(fourLayer(q.data.vehicleType) && q.data.policyType !== 'odOnly' && $('optForm') && $('optForm').checked) drawMotorOptionForm(doc, q, quoteId); }
+  catch(e){ console.error('Customer Option Form skipped:', e); }
   /* Append the add-on scope & conditions schedule (all vehicle classes) so every
      Motor quote goes out with the selected add-ons' cover and conditions behind it,
      the same way the OSSS and Youth Eco Care benefit schedules travel with theirs. */
-  try{ OICI18N.pages(doc, function(d){ drawMotorAddonPages(d, q); }); }
+  try{ OICI18N.pages(doc, function(d){ drawMotorAddonPages(d, q); }, fourLayer(q.data.vehicleType) ? motorOdSecIV : null); }
   catch(e){ console.error('Motor add-on pages skipped:', e); }
   return { doc, filename: `Oriental_Quote_${clsCode}_${covCode}_${safeName}_${quoteId}.pdf` };
 }
@@ -16675,6 +16904,89 @@ function motorAddonWordingKey(itemKey){
   return MOTOR_ADDON_WORDINGS[itemKey] ? itemKey : null;
 }
 
+/* v216: Oriental's Customer Option Form (Standard Motor Insurance Policy, private car / two-wheeler), filled from the quote.
+   Wording and order follow the office form; whatever the quote does not know is left as a blank line for the customer / office. */
+function drawMotorOptionForm(doc, q, quoteId){
+  const d = q.data, W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 34, CW = W - 2*M;
+  const NAVY = [24,44,104], BLUE = [37,64,143], LT = [232,238,249], INK = [18,26,44], MUTE = [95,105,130], LINE = [150,165,200];
+  const tw = d.vehicleType === 'twoWheeler';
+  const safe = t => String(t == null ? '' : t).replace(/\u20b9\s*/g, 'Rs. ').replace(/[\u2013\u2014]/g, '-').replace(/[^\x00-\xFF]/g, '');
+  const font = (b, sz, c) => { doc.setFont('helvetica', b ? 'bold' : 'normal'); doc.setFontSize(sz); doc.setTextColor(...(c || INK)); };
+  const amt = v => 'Rs. ' + fmt(v);
+  const sec = k => q.extras.items.find(e => e.sec === k);
+  const s2 = sec('II'), s3a = sec('IIIi'), s3b = sec('IIIii'), tpOnly = d.policyType === 'thirdParty';
+  const own = [s2, s3a, s3b].filter(Boolean);
+  /* Section I = third party premium and its own extras; Section IV takes the rest, so the four always add up to the net premium */
+  const s1 = (q.tpPremium || 0) + q.extras.items.filter(e => !own.includes(e) && (tpOnly || !/Transfer/.test(e.name || ''))).reduce((t, e) => t + (e.amount || 0), 0);
+  const s4 = (q.subtotal || 0) - s1 - own.reduce((t, e) => t + e.amount, 0);
+  let y = M;
+  const box = (x, yy, on) => { doc.setDrawColor(...INK); doc.setLineWidth(0.7); doc.rect(x, yy - 6.4, 7, 7, 'S');
+    if(on){ doc.setLineWidth(1.2); doc.line(x + 1.3, yy - 3, x + 3, yy - 1); doc.line(x + 3, yy - 1, x + 6, yy - 5.4); } };
+  /* a line is text, { box:true/false, t:text }, or { row:[[on, text], ...], step } for tick boxes side by side */
+  const layout = (lines, w, sz) => { const o = []; lines.forEach(l => { if(l && l.row){ o.push({ t:'', b:null, in:0, row:l.row, step:l.step }); return; } const isBox = typeof l === 'object'; font(false, sz);
+    doc.splitTextToSize(safe(isBox ? l.t : l), w - 10 - (isBox ? 11 : 0)).forEach((t, i) => o.push({ t: t, b: isBox && i === 0 ? l.box : null, in: isBox ? 11 : 0 })); }); return o; };
+  const table = (cols, rows, opt) => { opt = opt || {}; const sz = opt.size || 8, lh = sz + 2.4;
+    rows.forEach((r, ri) => { const head = ri === 0 && opt.head;
+      const cells = r.map((c, i) => layout(Array.isArray(c) ? c : [c], cols[i], sz));
+      const h = Math.max(opt.min || 0, Math.max(...cells.map(c => c.length)) * lh + 5.5);
+      let x = M;
+      cells.forEach((c, i) => { const lab = head || (opt.labels && opt.labels.includes(i));
+        if(lab){ doc.setFillColor(...LT); doc.rect(x, y, cols[i], h, 'F'); }
+        doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.rect(x, y, cols[i], h, 'S');
+        c.forEach((l, k) => { const ly = y + 4 + sz + k * lh - 1; if(l.b !== null) box(x + 5, ly, l.b);
+          if(l.row){ font(false, sz); l.row.forEach((b, n) => { box(x + 5 + n * l.step, ly, b[0]); doc.text(b[1], x + 16 + n * l.step, ly); }); return; }
+          font(lab || (opt.bold && opt.bold.includes(i)), sz, lab ? NAVY : INK); doc.text(l.t, x + 5 + l.in, ly); });
+        x += cols[i]; });
+      y += h; }); };
+  const title = t => { y += 6; doc.setFillColor(...BLUE); doc.rect(M, y, CW, 15, 'F'); font(true, 8.8, [255,255,255]); doc.text(t, M + 6, y + 10.6); y += 15; };
+  const para = (t, sz, b) => { font(b, sz); const ls = doc.splitTextToSize(safe(t), CW); ls.forEach(l => { y += sz + 2; doc.text(l, M, y); }); };
+  doc.addPage();
+  try{ const ww = 170; doc.addImage(OIC_WORD_PNG, 'PNG', (W - ww)/2, y - 16, ww, ww/OIC_WORD_AR, 'oicWord', 'FAST'); y += ww/OIC_WORD_AR - 8; }catch(e){}
+  const mid = (t, sz, b, c) => { font(b, sz, c); y += sz + 2.4; doc.text(t, W/2, y, { align:'center' }); };
+  mid('THE ORIENTAL INSURANCE COMPANY LIMITED', 9.6, true, BLUE);
+  mid('Regd. Office: Oriental House, A-25/27, Asaf Ali Road, New Delhi-110002', 7, false, MUTE);
+  mid('STANDARD MOTOR INSURANCE POLICY (FOR PRIVATE CAR / TWO-WHEELERS)', 8.6, true);
+  mid('CUSTOMER OPTION FORM', 11.5, true, NAVY);
+  mid('(Forms a part of the Policy of Insurance)', 7.4, false, MUTE);
+  y += 3;
+  para('Section I (Third Party Liability) and Owner-Insured Mandatory Personal Accident Cover under Section III(i) are mandatory covers. All other covers are optional, and the customer may choose any or all of them, subject to the terms of the Policy.', 7.8);
+  title('A. PROPOSER AND VEHICLE DETAILS');
+  const nm = /^(Valued Customer|Customer)$/i.test(d.customerName || '') ? '' : d.customerName, mdl = /^[\u2014-]?$/.test(d.vehicleModel || '') ? '' : d.vehicleModel;
+  table([98, 165.5, 98, 165.5], [
+    ['Proposer / Customer Name', nm || '', 'Intermediary Name', AGENT.name || ''],
+    ['Registration No.', d.regNumber || '', 'Vehicle Type', [{ row:[[!tw, 'Private Car'], [tw, 'Two-Wheeler']], step:66 }]],
+    ['Make / Model', mdl || '', 'Registered Seating Capacity', (d.seatCap > 0 ? d.seatCap : '____') + ' persons (including driver)'],
+    ['UIN', '', 'Product Name', (tw ? 'Two-Wheeler' : 'Private Car') + ' - ' + MOTOR_POLICY_NAME[motorPolicyKind(q)]]
+  ], { labels:[0, 2] });
+  title('B. CUSTOMER SELECTION OF COVERS');
+  const opt = on => [{ row:[[!!on, 'Opt In'], [!on, 'Opt Out']], step:50 }];
+  table([36, 98, 190, 130, 73], [
+    ['Section', 'Nature of Cover', 'Brief Coverage Details', 'Cover(s) Opted by Customer', 'Premium Payable'],
+    ['I', 'Mandatory Third Party Only Policy', 'Coverage of third-party liability only as required under the Motor Vehicles Act, 1988.', [{ box:true, t:'Mandatory' }], amt(s1)],
+    ['II', 'Legal Liability to Occupant(s) / Pillion Rider (Optional)', 'Coverage of legal liability for occupant(s) / pillion rider and any employee of the insured driving or travelling in the insured vehicle (excluding owner and/or insured, and immediate family members). The number of occupants will be as per the seating capacity of the vehicle, including driver, as per Registration Certificate, subject to the terms of the Policy.', opt(s2), s2 ? amt(s2.amount) : '-'],
+    ['III(i)', 'Mandatory Personal Accident Cover for Owner-Insured', 'Mandatory Personal Accident Cover for Owner-Insured.', opt(s3a).concat(['Already having PA insurance with other insurers:', { row:[[!s3a && d.cpaWhy === 'pa', 'Yes'], [false, 'No']], step:50 }]), s3a ? amt(s3a.amount) : '-'],
+    ['III(ii)', 'Optional Personal Accident Cover for Occupants / Pillion Rider', 'Optional Personal Accident Cover for occupants / pillion rider including any driver other than Owner-Insured. Number of occupants covered will be as per the seating capacity of the vehicle, including driver, as per Registration Certificate, subject to the terms of the Policy.', opt(s3b).concat(['Sum insured per person: ' + (s3b ? amt(s3b.si) : '________'), 'Seating capacity: ' + (s3b && d.seatCap > 0 ? d.seatCap : '________')]), s3b ? amt(s3b.amount) : '-'],
+    ['IV', 'Loss of or Damage to the Vehicle Insured (Optional)', 'Coverage for loss / damage to the insured vehicle.', opt(!tpOnly).concat(['Compulsory deductible: Rs. _____', 'Voluntary deductible: Rs. ______']), tpOnly ? '-' : amt(s4)]
+  ], { head:true, size:7.6, bold:[0, 4] });
+  y += 2;
+  para('Immediate family means parents, spouse and children of the insured / owner.', 7.2);
+  para('The selection of covers is subject to the applicable Policy wording, eligibility, terms, conditions and payment of the required premium. Section IV applies only where Own Damage cover is available under the selected policy structure.', 7.2);
+  title('C. PREMIUM SUMMARY');
+  table([CW/3, CW/3, CW/3], [['Total Premium (before taxes)', 'Applicable Taxes / GST', 'Total Premium including taxes'], [amt(q.subtotal), amt(q.total - q.subtotal), amt(q.total)]], { head:true, bold:[0, 1, 2] });
+  title('D. CUSTOMER CONFIRMATION');
+  const q4 = CW/4;
+  table([q4, q4, q4, q4], [['Customer Name', 'Customer Signature', 'Date', 'Place'], [[nm || '', ' ', ' '], '', '', '']], { head:true });   /* three lines high: room to sign */
+  para('I / We confirm that the cover options indicated above represent my / our choices. I / We have understood that the selected covers are subject to the applicable Policy wording and that the mandatory covers are identified in this form.', 7.4);
+  title('E. FOR OFFICE USE');
+  table([70, CW/2 - 70, 70, CW/2 - 70], [['Proposal No.', '', 'Policy No.', ''], ['Verified By', '', 'Date & Place', ''], ['Stamp / Seal', '', 'Mode of Transaction', [{ row:[[false, 'Offline'], [false, 'Online'], [false, 'Assisted Digital']], step:49 }]]], { labels:[0, 2] });
+  para("In case this form is digitally obtained, consent shall be through OTP shared on the customer's mobile number / email ID.", 7);
+  font(false, 6.6, MUTE);
+  doc.text('THE ORIENTAL INSURANCE COMPANY LIMITED  |  CUSTOMER OPTION FORM', M, H - 16);
+  doc.text('Premium as per Quote ' + quoteId, W - M, H - 16, { align:'right' });
+  return y;
+}
+/* the add-on endorsements call Own Damage "Section I"; on the four-layer policy it is Section IV (v216) */
+function motorOdSecIV(t){ return String(t).replace(/(\bSection|\u0927\u093e\u0930\u093e) (?:I|1)(?![0-9A-Za-z])/g, '$1 IV'); }
 function drawMotorAddonPages(doc, q){
   const items = (q && q.addons && q.addons.items) || [];
   const seen = {}; const picks = [];
@@ -16743,6 +17055,7 @@ function drawMotorAddonPages(doc, q){
   function block(label, lines, opts){
     opts = opts || {};
     if(!lines || !lines.length) return;
+    if(fourLayer(vt) && !(doc.canvas instanceof HTMLCanvasElement)) lines = lines.map(motorOdSecIV);   /* a translated page is handled after its dictionary lookup */
     doc.setFont('helvetica','normal'); doc.setFontSize(FS);
     const wrapped = [];
     lines.forEach(function(t, i){
@@ -16909,10 +17222,10 @@ function quoteSubtitle(q){
   if(q._autoQuoteKey){
     const pk = kind === 'bundled' ? 'BUNDLED' : 'PACKAGE';
     const variantSuffix = {
-      tpBasic:  ' · TP + LL',
-      tpFull:   ' · TP + LL + Owner PA + Unnamed PA',
-      pkgBasic: ` · ${pk} + LL`,
-      pkgFull:  ` · ${pk} + LL + Owner PA + Unnamed PA`
+      tpBasic:  ' · TP + LL + Owner PA',
+      tpFull:   ' · TP + LL + Owner PA' + dqUnPA(q.data.vehicleType),
+      pkgBasic: ` · ${pk} + LL + Owner PA`,
+      pkgFull:  ` · ${pk} + LL + Owner PA` + dqUnPA(q.data.vehicleType)
     }[q._autoQuoteKey];
     if(variantSuffix) base += variantSuffix;
   }
@@ -17221,7 +17534,7 @@ $('resetBtn').addEventListener('click', ()=>{
   $('regDateText').value = isoToDDMMYYYY($('regDate').value);
   if($('incDate')){ $('incDate').value = localISO(); if($('incDateText')) $('incDateText').value = isoToDDMMYYYY(localISO()); }   /* was left at the last quote's start date (v164) */
   _regDateTouched = false; _incDateTouched = false; _dateTextErr.reg = ''; _dateTextErr.inc = '';
-  $('paxCount').value = '1'; $('paUnPax').value = '1'; $('odDiscCustom').value = '';
+  $('paxCount').value = '1'; $('paUnPax').value = '1'; _paUnAuto = 1; $('odDiscCustom').value = '';
   document.querySelectorAll('#addonsGrid input:checked').forEach(i=>i.checked=false);
 
   ['ncbPrevChips','odDiscChips','nilDepDiscChips','loadingChips'].forEach(id=>{
@@ -17241,8 +17554,9 @@ $('resetBtn').addEventListener('click', ()=>{
   state.fuel = 'petrol';
   updateFuelHint();
 
-  $('paUnSiChips').querySelectorAll('.chip').forEach(c=>c.classList.toggle('active', c.dataset.value==='100000'));
-  state.paUnSI = 100000;
+  state.paUnSI = 0; updatePaUnSiList();   /* back to the lowest sum insured of the class */
+  if($('occCount')) $('occCount').value = ''; if($('occRate')) $('occRate').value = '';
+  if($('optForm')) $('optForm').checked = false;   /* v217: the option form is added only when asked for */
 
   $('polComp').checked = true;
   $('polComp').dispatchEvent(new Event('change'));
@@ -17266,8 +17580,9 @@ $('resetBtn').addEventListener('click', ()=>{
   /* this reset runs after the policy-type change that would have applied them, so run the
      automatic switches again - IMT-23 on the commercial classes */
   updateAll();
+  autoBundleForNewVehicle();   /* v221: the date is today again, so the same term as on opening the page */
 
-  state.hasCalcedOnce = false;
+  state.hasCalcedOnce = false; clearTimeout(autoCalcTimer);   /* v221: no "Enter IDV" on a form that was only just cleared */
   $('calcBtn').classList.remove('live');
   $('calcBtnLabel').textContent = 'Calculate Premium';
 
@@ -17326,6 +17641,9 @@ function saveDraft(){
       nilDepDiscount: state.nilDepDiscount,
       sipManualOverride: _sipManualOverride,
       paUnSI:       state.paUnSI,
+      occCount:     $('occCount') ? $('occCount').value : '',
+      occRate:      $('occRate') ? $('occRate').value : '',
+      cpaWhy:       $('cpaWhy') ? $('cpaWhy').value : '',
       switches:     state.switches,
       // policy and 2W use
       policyType:   $('polComp').checked ? 'comp' : 'tp',
@@ -17389,6 +17707,7 @@ function loadDraft(){
     ['customerName','vehicleModel','regNumber','regDate','idv','paxCount','paUnPax','cngKit','elecAcc','nonElecAcc','odDiscCustom'].forEach(id=>{
       if(d[id] !== undefined && d[id] !== null) $(id).value = d[id];
     });
+    if(!(d.switches && d.switches.paUn)) _paUnAuto = parseInt($('paUnPax').value, 10);   /* v219: a count that was not charged keeps following the seats */
     // Sync regDateText with regDate
     if(d.regDate) $('regDateText').value = isoToDDMMYYYY(d.regDate);
     _regDateTouched = typeof d.regDateTouched === 'boolean' ? d.regDateTouched : (!!d.regDate && d.regDate !== localISO());
@@ -17431,12 +17750,16 @@ function loadDraft(){
 
     // PA Un SI
     if(d.paUnSI){
-      state.paUnSI = d.paUnSI;
-      document.querySelectorAll('#paUnSiChips .chip').forEach(x=>x.classList.toggle('active', parseInt(x.dataset.value,10)===d.paUnSI));
-      updatePaUnPreview();
+      updatePaUnSiList(); state.paUnSI = d.paUnSI;   /* the list of the class first, then the figure */
+      updatePaUnSiList();
     }
     // Switches
+    if(d.occCount && $('occCount')) $('occCount').value = d.occCount;
+    if(d.occRate && $('occRate')) $('occRate').value = d.occRate;
     if(d.switches){
+      if(d.occCount === undefined && d.vehicleType === 'twoWheeler') d.switches.llDrv = false;   /* a draft from before v216 */
+      if(!d.cpaWhy) d.switches.cpa = true;   /* Owner PA off without a reason: back on */
+      if($('cpaWhy')) $('cpaWhy').value = d.cpaWhy || '';
       Object.assign(state.switches, d.switches);
       document.querySelectorAll('#sectionMotor .switch').forEach(s=>{
         const k = s.dataset.key;
@@ -17544,8 +17867,8 @@ function generateDualQuotes(fields) {
 
   // Seating capacity from RC for Unnamed PA — fallback to a sensible default per type
   const seatsFromRC = (fields && parseInt(fields.seatingCapacity, 10)) || 0;
-  const defaultSeats = vt === 'twoWheeler' ? 1 : (vt === 'privateCar' ? 4 : (vt === 'pccv' ? 6 : 1));
-  const paUnPaxAuto = seatsFromRC > 0 ? Math.max(1, seatsFromRC - 1) : defaultSeats;
+  const defaultSeats = vt === 'twoWheeler' ? 2 : (vt === 'privateCar' ? 5 : (vt === 'pccv' ? 6 : 1));
+  const paUnPaxAuto = seatsFromRC > 0 ? Math.max(1, seatsFromRC - (fourLayer(vt) ? 0 : 1)) : defaultSeats;
 
   // Shared params (LL Paid Driver always on; Owner PA always on)
   const baseParams = {
@@ -17557,26 +17880,27 @@ function generateDualQuotes(fields) {
     paxCount: parseInt($('paxCount').value, 10) || 0,
     cngKit: 0, elecAcc: 0, nonElecAcc: 0,
     ncbYears: 0, odDiscount: state.odDiscount || 0, nilDepDiscount: 0,
+    occCount: fourLayer(vt) ? paUnPaxAuto : 1,   /* v219: every seat */
     paUnPax: paUnPaxAuto, paUnSI: state.paUnSI || 100000,
     selectedAddons: [],
     switches: { cpa: true, paUn: false, llDrv: llDrvAuto, atd: false, imt23: imt23Auto, vintage: false, transfer: false }
   };
 
   // ── 4 QUOTE VARIANTS ──
-  // 1. tpBasic: TP + LL (no Owner PA, no Unnamed PA)
+  // 1. tpBasic: TP + LL + Owner PA (mandatory), no Unnamed PA
   const tpBasicParams = { ...baseParams,
     policyType: 'thirdParty', idv: 0,
-    switches: { ...baseParams.switches, cpa: false, paUn: false }
+    switches: { ...baseParams.switches, cpa: true, paUn: false }
   };
   // 2. tpFull: TP + LL + Owner PA + Unnamed PA
   const tpFullParams = { ...baseParams,
     policyType: 'thirdParty', idv: 0,
     switches: { ...baseParams.switches, cpa: true, paUn: true }
   };
-  // 3. pkgBasic: Package + LL (no Owner PA, no Unnamed PA)
+  // 3. pkgBasic: Package + LL + Owner PA (mandatory), no Unnamed PA
   const pkgBasicParams = { ...baseParams,
     policyType: 'comprehensive', idv: dualState.idv,
-    switches: { ...baseParams.switches, cpa: false, paUn: false }
+    switches: { ...baseParams.switches, cpa: true, paUn: false }
   };
   // 4. pkgFull: Package + LL + Owner PA + Unnamed PA
   const pkgFullParams = { ...baseParams,
@@ -17673,23 +17997,25 @@ function computeQuote(d) {
   if (d.switches.cpa && hasTP) {
     const cpaCfg = RATES.compulsoryPA[d.vehicleType];
     const cpa = cpaCfg['1yr'];
-    extras.items.push({ name: 'Owner PA', amount: cpa });
+    extras.items.push({ name: 'Owner PA', sec:'IIIi', amount: cpa });
     extras.total += cpa;
   }
   // PA for Un-named Persons is not offered for PCCV and Commercial vehicles (same rule as calculate())
-  const paUnVehAllowed = !(d.vehicleType==='pccv' || d.vehicleType==='commercial');
+  const paUnVehAllowed = paUnOffered(d.vehicleType);
   if (paUnVehAllowed && d.switches.paUn && d.paUnPax > 0 && d.paUnSI > 0) {
-    const maxSI = RATES.optional.paUnnamedMaxSI[d.vehicleType];
-    const si = Math.min(d.paUnSI, maxSI);
+    const si = paUnSiFit(d.vehicleType, d.paUnSI);
     const amt = getPaUnnamedPremium(d.vehicleType, d.paUnPax, si);
     if (amt > 0) {
-      extras.items.push({ name: `PA Unnamed (${d.paUnPax} pax)`, amount: amt });
+      extras.items.push({ name: fourLayer(d.vehicleType) ? `PA to ${d.vehicleType === 'twoWheeler' ? 'Pillion' : 'Occupants'}, Section III(ii) (${d.paUnPax} × Rs. ${si/100000}L)` : `PA Unnamed (${d.paUnPax} pax)`, sec:'IIIii', persons:d.paUnPax, si:si, amount: amt });
       extras.total += amt;
     }
   }
   if (d.switches.llDrv && d.vehicleType !== 'twoWheeler') {
     const ll = RATES.optional.llPaidDriver[d.vehicleType];
-    if (ll) { extras.items.push({ name: 'LL Paid Driver', amount: ll }); extras.total += ll; }
+    if (ll && fourLayer(d.vehicleType)) {
+      const n2 = Math.max(d.occCount || 1, 1), r2 = RATES.optional.sec2PerPerson[d.vehicleType];
+      extras.items.push({ name: `Legal Liability to Occupants, Section II (${n2} × Rs. ${r2})`, sec:'II', persons:n2, amount: n2 * r2 }); extras.total += n2 * r2;
+    } else if (ll) { extras.items.push({ name: 'LL Paid Driver', amount: ll }); extras.total += ll; }
   }
   // IMT 23 — auto-applied for GCCV, PCCV above 6 seater (7+ seats), Misc
   if (d.switches.imt23 && hasOD && basicODBeforeDiscount > 0) {
@@ -17721,12 +18047,15 @@ function computeQuote(d) {
   };
 }
 
+/* the unnamed PA part of the option names, only where the cover is offered */
+function dqUnPA(vt){ return paUnOffered(vt || state.vehicleType) ? ' + Unnamed PA' : ''; }
 function renderDualQuotes() {
+  const unPA = paUnOffered(state.vehicleType) ? ['Unnamed PA'] : [];
   const variants = [
-    { key: 'tpBasic', card: 'dqTpBasic', covers: ['Third Party Liability', 'LL Paid Driver'] },
-    { key: 'tpFull',  card: 'dqTpFull',  covers: ['Third Party Liability', 'LL Paid Driver', 'Owner PA', 'Unnamed PA'] },
-    { key: 'pkgBasic',card: 'dqPkgBasic',covers: ['OD + TP', 'LL Paid Driver'] },
-    { key: 'pkgFull', card: 'dqPkgFull', covers: ['OD + TP', 'LL Paid Driver', 'Owner PA', 'Unnamed PA'] }
+    { key: 'tpBasic', card: 'dqTpBasic', covers: ['Third Party Liability', 'LL Paid Driver', 'Owner PA'] },
+    { key: 'tpFull',  card: 'dqTpFull',  covers: ['Third Party Liability', 'LL Paid Driver', 'Owner PA', ...unPA] },
+    { key: 'pkgBasic',card: 'dqPkgBasic',covers: ['OD + TP', 'LL Paid Driver', 'Owner PA'] },
+    { key: 'pkgFull', card: 'dqPkgFull', covers: ['OD + TP', 'LL Paid Driver', 'Owner PA', ...unPA] }
   ];
 
   const hasIdv = dualState.idv > 0;
@@ -17846,10 +18175,10 @@ document.querySelectorAll('.dq-mini-btn').forEach(btn => {
 
 function variantLabel(key){
   switch(key){
-    case 'tpBasic':  return '🛡️ TP + LL';
-    case 'tpFull':   return '🛡️ TP + LL + Owner PA + Unnamed PA';
-    case 'pkgBasic': return '📦 Package + LL';
-    case 'pkgFull':  return '📦 Package + LL + Owner PA + Unnamed PA';
+    case 'tpBasic':  return '🛡️ TP + LL + Owner PA';
+    case 'tpFull':   return '🛡️ TP + LL + Owner PA' + dqUnPA();
+    case 'pkgBasic': return '📦 Package + LL + Owner PA';
+    case 'pkgFull':  return '📦 Package + LL + Owner PA' + dqUnPA();
     default:         return key;
   }
 }
@@ -17886,10 +18215,10 @@ $('dqBothWa').addEventListener('click', () => {
   if (veh) t += `🚗 ${veh}\n\n`;
 
   const order = [
-    { key:'tpBasic',  label:'🛡️ Option 1 — TP + LL Paid Driver' },
-    { key:'tpFull',   label:'🛡️ Option 2 — TP + LL + Owner PA + Unnamed PA' },
-    { key:'pkgBasic', label:'📦 Option 3 — Package + LL Paid Driver' },
-    { key:'pkgFull',  label:'📦 Option 4 — Package + LL + Owner PA + Unnamed PA' }
+    { key:'tpBasic',  label:'🛡️ Option 1 — TP + LL + Owner PA' },
+    { key:'tpFull',   label:'🛡️ Option 2 — TP + LL + Owner PA' + dqUnPA() },
+    { key:'pkgBasic', label:'📦 Option 3 — Package + LL + Owner PA' },
+    { key:'pkgFull',  label:'📦 Option 4 — Package + LL + Owner PA' + dqUnPA() }
   ];
 
   for(const o of order){
@@ -17913,7 +18242,7 @@ $('dqOpenForm').addEventListener('click', () => {
    INIT
    ================================================================ */
 updateAll();
-updatePaUnSiChips();
+updatePaUnSiList();
 updateAgeBadge();
 updatePaUnPreview();
 autoBundleForNewVehicle();   // brand-new (today) Private Car / Two-Wheeler → bundled 1+3 / 1+5
@@ -18505,6 +18834,8 @@ const hState = {
   members: [{ age: 35, entryAge: null, si: null, ped: null }],
   migration: 'none',
   migYear: '1',
+  migPrevSi: 500000,        // v215: Sum Insured of the existing policy, for the benefit comparison
+  migCompare: true,         // v215: print the comparison in the quote PDF
   higherSi: false,
   pedBuyback: 'none',       // 'none' or one of OSSS_PED_OPTIONS[plan] keys
   discounts: { family: false, online: false, tpa: false, ncb: false },
@@ -18782,6 +19113,7 @@ function updateMigUI() {
     hState.higherSi = false;
     updateHSwitchUi();
   }
+  if(typeof hMigRenderUI === 'function') hMigRenderUI();   /* v215: defined in the next script block; the first call runs before it */
 }
 
 // ── Switch UI sync ──
@@ -19123,6 +19455,7 @@ function hCalculate() {
 
 // ── Render result ──
 function hCalcAndShow() {
+  try{ if(typeof hMigRenderUI === 'function') hMigRenderUI(); }catch(e){ console.error('migration comparison skipped:', e); }   /* v215: follows the plan and Sum Insured */
   // Only show result if all members have valid ages. HIDE the old card as well
   // as returning — otherwise the previous quote stayed on screen and the PDF
   // button kept working off stale state.
@@ -19264,6 +19597,24 @@ document.querySelectorAll('input[name="hMig"]').forEach(r => {
     updateMigUI();
     hCalcAndShow();
   });
+});
+
+/* v215: benefit comparison controls */
+document.getElementById('hMigPrevSi').addEventListener('change', e => {
+  hState.migPrevSi = parseInt(e.target.value, 10);
+  hMigRenderUI();
+});
+document.getElementById('hMigCmpSwitch').addEventListener('click', () => {
+  const cb = document.getElementById('hMigCmp');
+  cb.checked = !cb.checked;
+  hState.migCompare = cb.checked;
+  document.getElementById('hMigCmpSwitch').classList.toggle('on', cb.checked);
+});
+document.getElementById('hMigCmpBtn').addEventListener('click', () => {
+  const box = document.getElementById('hMigCmpTable'), show = box.style.display === 'none';
+  box.style.display = show ? 'block' : 'none';
+  document.getElementById('hMigCmpBtn').textContent = show ? 'Hide benefit comparison' : 'View benefit comparison';
+  if(show) hMigRenderUI();
 });
 
 document.querySelectorAll('input[name="hMigYear"]').forEach(r => {
@@ -19441,7 +19792,10 @@ const yState = {
   // For floater-floater: two separate groups
   group1: [{ age: 35 }],
   group2: [{ age: 30 }],
-  discounts: { family: false, online: false, tpa: false }
+  discounts: { family: false, online: false, tpa: false },
+  bankSaathi: false,        // v218: the previous policy is Bank Saathi
+  migPrevSi: 500000,        // v218: its Sum Insured, for the benefit comparison
+  migCompare: true          // v218: print the comparison in the quote PDF
 };
 
 function yFmt(n) { return Math.round(n).toLocaleString('en-IN'); }
@@ -19662,6 +20016,7 @@ function yecCalculate() {
 
 // ── Render result ──
 function yecCalcAndShow() {
+  try{ if(typeof hMigRenderUI === 'function') hMigRenderUI('yMig'); }catch(e){ console.error('migration comparison skipped:', e); }   /* v218: follows the plan, Sum Insured and members */
   // Validation: every member needs valid age
   let allValid = true;
   const checkList = yState.basis === 'floater_floater'
@@ -19834,6 +20189,28 @@ function makeYecSwitch(switchId, cbId, stateSet) {
 makeYecSwitch('yecFamDiscSwitch', 'yecFamDisc', v => yState.discounts.family = v);
 makeYecSwitch('yecOnlineDiscSwitch', 'yecOnlineDisc', v => yState.discounts.online = v);
 makeYecSwitch('yecTpaDiscSwitch', 'yecTpaDisc', v => yState.discounts.tpa = v);
+
+/* v218: previous policy is Bank Saathi - benefit comparison controls */
+document.getElementById('yMigBsp').addEventListener('change', e => {
+  yState.bankSaathi = e.target.checked;
+  hMigRenderUI('yMig');
+});
+document.getElementById('yMigPrevSi').addEventListener('change', e => {
+  yState.migPrevSi = parseInt(e.target.value, 10);
+  hMigRenderUI('yMig');
+});
+document.getElementById('yMigCmpSwitch').addEventListener('click', () => {
+  const cb = document.getElementById('yMigCmp');
+  cb.checked = !cb.checked;
+  yState.migCompare = cb.checked;
+  document.getElementById('yMigCmpSwitch').classList.toggle('on', cb.checked);
+});
+document.getElementById('yMigCmpBtn').addEventListener('click', () => {
+  const box = document.getElementById('yMigCmpTable'), show = box.style.display === 'none';
+  box.style.display = show ? 'block' : 'none';
+  document.getElementById('yMigCmpBtn').textContent = show ? 'Hide benefit comparison' : 'View benefit comparison';
+  if(show) hMigRenderUI('yMig');
+});
 
 // Calculate button
 /* v206 (B5): the button ends at the result, or says what is missing */
@@ -20063,7 +20440,10 @@ var YEC_PERMANENT_EXCLUSIONS = [
   ['Avascular necrosis (osteonecrosis)','M87 - M87.9']
 ];
 
-function drawOSSSBenefitPages(doc, selectedPlan, si, isFloater){
+function drawOSSSBenefitPages(doc, selectedPlan, si, isFloater, collect){
+  /* v215: with `collect` (an array) and a no-op doc, every row() is recorded as
+     { sec, label, value } instead of drawn - the migration comparison reads the
+     quoted plan's cover from here, so it cannot drift from this schedule. */
   /* Health check-up, teleconsultation and the OPD dental/ophthalmic benefit are
      each published TWICE in the prospectus - one set of limits for individual
      Sum Insured, a higher set for Floater and Floater-with-Floater. This
@@ -20138,6 +20518,7 @@ function drawOSSSBenefitPages(doc, selectedPlan, si, isFloater){
   }
 
   function section(title){
+    if(collect) collect.sec = title;
     space(46);
     setFill(BLUELT); doc.rect(M, y, CW, 16, 'F');
     setFill(NAVY);   doc.rect(M, y, 3.2, 16, 'F');
@@ -20155,6 +20536,7 @@ function drawOSSSBenefitPages(doc, selectedPlan, si, isFloater){
     // prospectus limits stay together in one place and the plan can change
     // without the content being rewritten.
     var raw = (cells && cells[selIdx] != null) ? String(cells[selIdx]) : '\u2014';
+    if(collect){ collect.push({ sec: collect.sec || '', label: String(label), value: raw }); return; }
     var absent = /^(Not available|Not applicable)/i.test(raw);
 
     var lparts = String(label).split('\n');
@@ -20377,9 +20759,11 @@ function drawOSSSBenefitPages(doc, selectedPlan, si, isFloater){
   row('Critical Illness additional SI\nExcludes Cumulative Bonus',
       ['Not available', atLeast(2000000,'Additional 10% of Sum Insured'),
        'Additional 10% of Sum Insured']);
-  row('Medical second opinion \u2014 floater\n11 specified critical illnesses',
-      ['Not available','Rs.10,000 per year',
-       band([[5000000,'Rs.15,000 per year'],[null,'Rs.30,000 per year']])], {zebra:true});
+  /* v218: the prospectus gives individual Sum Insured half the floater limit; the floater figure was printed on both */
+  row('Medical second opinion' + (isFloater ? ' \u2014 floater' : ' \u2014 per insured') + '\n11 specified critical illnesses',
+      ['Not available', isFloater ? 'Rs.10,000 per year' : 'Rs.5,000 per year',
+       isFloater ? band([[5000000,'Rs.15,000 per year'],[null,'Rs.30,000 per year']])
+                 : band([[5000000,'Rs.7,500 per year'],[null,'Rs.15,000 per year']])], {zebra:true});
 
   section('F   NON-NETWORK, MATERNITY, DOMICILIARY & OTHER BENEFITS');
   row('Non-network hospital co-payment', ['10% co-payment','5% co-payment','NIL \u2014 no co-payment'], {zebra:true});
@@ -20464,7 +20848,7 @@ function drawOSSSBenefitPages(doc, selectedPlan, si, isFloater){
   row('Dependent children \u2014 natural or legally adopted',
       ['Day 1 to 18 years','Day 1 to 18 years','Day 1 to 18 years'], {zebra:true});
   row('Minimum family size',
-      ['2 persons','2 persons','2 persons']);
+      isFloater ? ['2 persons','2 persons','2 persons'] : ['1 person','1 person','1 person']);   /* two persons is the floater rule only */
   span('The ROYAL plan is the only one that admits grandparents and grandparents-in-law. ELITE and ROYAL both admit unmarried '
      + 'dependent siblings and allow a cross combination of parents and parents-in-law; PREMIUM does not.');
 
@@ -20589,6 +20973,480 @@ function drawOSSSBenefitPages(doc, selectedPlan, si, isFloater){
   return doc;
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   v215 (14-Dec-2026): MIGRATION BENEFIT COMPARISON
+   When a migration option is selected, the customer's existing policy (Happy
+   Family Floater by its plan, or Individual Mediclaim by its Sum Insured) is
+   set beside the Sampoorna Swasthya Suraksha plan being quoted, benefit by
+   benefit - on screen and as page(s) in the quote PDF.
+
+   Quoted plan: read from drawOSSSBenefitPages() in collect mode, so the two
+   can never disagree. Existing policy: HMIG_ROWS below, from the Happy Family
+   Floater Policy-2024 and Oriental Mediclaim (Individual) prospectuses. Each
+   entry is matched to a schedule row by the start of its label; a schedule row
+   with no entry is left out of the comparison.
+
+   v218: Bank Saathi as the existing policy (HMIG_BSP, from the Bank Saathi
+   Policy 2026 - Group prospectus), against Sampoorna Swasthya Suraksha or
+   Youth Eco Care (read from drawYECBenefitPages the same way).
+   ══════════════════════════════════════════════════════════════════════════ */
+const HMIG_HFF_SI = [1,2,3,4,5,6,7,8,9,10,12,15,18,20,25,30,40,50].map(function(l){ return l*100000; });
+const HMIG_OMP_SI = [1,1.5,2,2.5,3,3.5,4,4.5,5,6,7,8,9,10,12,15,18,20,25,30,40,50].map(function(l){ return l*100000; });
+const HMIG_NA = 'Not available';
+function hMigRs(n){ return 'Rs.' + Math.round(n).toLocaleString('en-IN'); }
+function hMigHffPlan(si){ return si <= 500000 ? 'Silver' : si <= 1000000 ? 'Gold' : si <= 2000000 ? 'Diamond' : 'Platinum'; }
+const HMIG_BSP_SI = [2,3,4,5,6,8,10,15,20,25].map(function(l){ return l*100000; });
+function hMigSiText(v){ return 'Rs. ' + (v/100000) + ' Lakh'; }
+function hMigSiList(mig){
+  if(mig === 'individual_mc') return HMIG_OMP_SI;
+  if(mig === 'bank_saathi') return HMIG_BSP_SI;
+  if(mig === 'hff_1l') return [100000];
+  return HMIG_HFF_SI.filter(function(v){ return v > 100000; });
+}
+/* the existing policy as selected on the migration card (null when not a migration) */
+function hMigPrev(st){
+  st = st || hState;
+  if(!st.migration || st.migration === 'none') return null;
+  const list = hMigSiList(st.migration);
+  const si = list.indexOf(st.migPrevSi) >= 0 ? st.migPrevSi : (list.indexOf(500000) >= 0 ? 500000 : list[0]);
+  if(st.migration === 'individual_mc') return { kind:'OMP', name:'Individual Mediclaim', plan:'', si:si };
+  if(st.migration === 'bank_saathi') return { kind:'BSP', name:'Bank Saathi', plan: si <= 500000 ? 'A' : 'B', si:si };
+  return { kind:'HFF', name:'Happy Family Floater', plan:hMigHffPlan(si), si:si };
+}
+const HMIG_HFF_AMB = { Silver:[1000,3000], Gold:[2000,6000], Diamond:[3000,8000], Platinum:[5000,15000] };
+const HMIG_HFF_ATT = { Gold:500, Diamond:1000, Platinum:1500 };
+const HMIG_HFF_2ND = { Silver:5000, Gold:10000, Diamond:15000, Platinum:25000 };
+const HMIG_FAMILY  = 'Self + Spouse + Dependent Children + Parents or Parents-in-law (either of them) + unmarried dependent siblings';
+const HMIG_CHILD   = 'Up to 18 years\nSon up to 25 if a dependent student; daughter until married; divorced or widowed daughter at any age';
+const HMIG_AIR     = 'Once in the policy lifetime; life-threatening cardiac, nervous-system or accident emergencies only';
+const HMIG_CI      = 'Additional 10% of Sum Insured\nOnce the Sum Insured is exhausted on that critical illness';
+function hMigSame(v){ return { hff:function(){ return v; }, omp:function(){ return v; } }; }
+function hMigModern(s){
+  return 'Sub-limit on each procedure\ne.g. robotic surgery 10% of SI, max ' + (s <= 1000000 ? 'Rs.1,00,000' : 'Rs.2,00,000');
+}
+const HMIG_ROWS = [
+  { m:'Room, Boarding',
+    hff:function(p,s){ return '1% of Sum Insured per day\n' + hMigRs(s*0.01) + ' per day'; },
+    omp:function(s){ return '1% of Sum Insured per day\n' + hMigRs(s*0.01) + ' per day'; } },
+  { m:'Intensive Care Unit',
+    hff:function(p,s){ return '2% of Sum Insured per day\n' + hMigRs(s*0.02) + ' per day'; },
+    omp:function(s){ return '2% of Sum Insured per day\n' + hMigRs(s*0.02) + ' per day'; } },
+  Object.assign({ m:'Pre / Post Hospitalisation' }, hMigSame('30 + 60 days')),
+  Object.assign({ m:'Cataract limit per eye' }, hMigSame('No separate limit per eye\n2-year waiting period')),
+  { m:'Room rent upgradation add-on',
+    hff:function(p){ return 'Optional, on extra premium\nRoom rent limit raised by ' + (p === 'Silver' ? 'up to 50%' : '50% or 100%'); },
+    omp:function(){ return HMIG_NA; } },
+  Object.assign({ m:'Specific disease capping' }, hMigSame('No disease-wise capping')),
+  { m:'Road ambulance',
+    hff:function(p,s){ const a = HMIG_HFF_AMB[p]; return 'Up to ' + hMigRs(a[0]) + ' per illness\n' + hMigRs(Math.min(s*0.01, a[1])) + ' per policy period'; },
+    omp:function(s){ return 'Up to ' + hMigRs(Math.min(2000, s*0.01)) + ' per hospitalisation\nRs.4,000 per policy period'; } },
+  { m:'Air ambulance',
+    hff:function(p,s){ return p === 'Platinum' ? 'Up to 5% of Sum Insured (' + hMigRs(s*0.05) + ')\n' + HMIG_AIR : HMIG_NA; },
+    omp:function(s){ return s >= 2500000 ? 'Up to 5% of Sum Insured (' + hMigRs(s*0.05) + ')\n' + HMIG_AIR : HMIG_NA; } },
+  { m:'Daily hospital cash',
+    hff:function(p,s){ return p === 'Silver' ? HMIG_NA : hMigRs(s*0.001) + ' per day (0.1% of SI)\nMax 10 days per illness; 1.5% of SI per policy period'; },
+    omp:function(s){ return hMigRs(s*0.001) + ' per day (0.1% of SI)\nMax 6 days per person per policy period; first 2 days of each hospitalisation not paid'; } },
+  { m:'Attendant allowance',
+    hff:function(p){ return HMIG_HFF_ATT[p] ? hMigRs(HMIG_HFF_ATT[p]) + ' per day, child of 90 days to 10 years\nMax 10 days per illness, 15 days per policy period' : HMIG_NA; },
+    omp:function(){ return HMIG_NA; } },
+  { m:'Restoration of Sum Insured',
+    hff:function(p){ return (p === 'Silver' || p === 'Gold') ? 'Optional, on extra premium\n50% or 100% of Sum Insured' : HMIG_NA; },
+    omp:function(){ return HMIG_NA; } },
+  Object.assign({ m:'Cumulative Bonus per claim-free year' }, hMigSame(HMIG_NA)),
+  Object.assign({ m:'Alternative to Cumulative Bonus' }, hMigSame(HMIG_NA)),
+  Object.assign({ m:'Pre-Existing Disease waiting' }, hMigSame('3 Years')),
+  Object.assign({ m:'PED buyback option' }, hMigSame(HMIG_NA)),
+  Object.assign({ m:'Moratorium' }, hMigSame('5 Years continuous')),
+  { m:'Modern treatment', hff:function(p,s){ return hMigModern(s); }, omp:function(s){ return hMigModern(s); } },
+  { m:'Critical Illness additional SI',
+    hff:function(p){ return p === 'Platinum' ? HMIG_CI : HMIG_NA; },
+    omp:function(s){ return s >= 2500000 ? HMIG_CI : HMIG_NA; } },
+  { m:'Medical second opinion',
+    hff:function(p){ return hMigRs(HMIG_HFF_2ND[p]) + ' per policy period\n11 specified illnesses'; },
+    omp:function(s){ return s >= 1200000 ? (s <= 2000000 ? 'Rs.15,000' : 'Rs.25,000') + ' per policy period\n11 specified illnesses' : HMIG_NA; } },
+  { m:'Non-network hospital co-payment',
+    hff:function(p){ return p === 'Silver' ? '10% co-payment on every claim, network or not\nCan be waived on extra premium; 20% for a member who entered above age 65'
+                          : p === 'Gold' ? 'No co-payment\n20% on every claim for a member who entered above age 65' : 'No co-payment'; },
+    omp:function(){ return 'No co-payment'; } },
+  { m:'Maternity',
+    hff:function(p,s){ return (p === 'Diamond' || p === 'Platinum') ? '2.5% of Sum Insured (' + hMigRs(s*0.025) + ')\n24-month wait; two deliveries in a lifetime; not with two or more living children' : HMIG_NA; },
+    omp:function(){ return HMIG_NA; } },
+  { m:'New born baby cover',
+    hff:function(){ return 'From day 1, on payment of premium'; },
+    omp:function(){ return 'Can be added from day 1\nOn pro-rata premium'; } },
+  { m:'Assisted reproduction',
+    hff:function(p){ return p === 'Platinum' ? 'Up to Rs.2,00,000, once in a lifetime\n36-month wait; within the Sum Insured; not if the couple has a living child' : HMIG_NA; },
+    omp:function(){ return HMIG_NA; } },
+  { m:'Donor expenses — insured is DONOR',
+    hff:function(p,s){ return 'Lump sum 10% of Sum Insured (' + hMigRs(s*0.10) + ')\nAfter 12 months of continuous cover'; },
+    omp:function(){ return HMIG_NA; } },
+  Object.assign({ m:'Donor expenses — insured is RECIPIENT' }, hMigSame('Donor’s in-patient expenses, within the Sum Insured')),
+  { m:'Domiciliary hospitalisation',
+    hff:function(p){ return p === 'Silver' ? '10% of SI, max Rs.25,000 per policy period' : 'Max Rs.50,000 per policy period'; },
+    omp:function(s){ return '20% of SI, max Rs.50,000 per person\n' + hMigRs(Math.min(s*0.20, 50000)) + ' per policy period'; } },
+  Object.assign({ m:'Home care treatment' }, hMigSame(HMIG_NA)),
+  Object.assign({ m:'Animal / dog bite immunisation' }, hMigSame('Max Rs.5,000 per policy period\nPart of the domiciliary limit')),
+  Object.assign({ m:'AYUSH treatment' }, hMigSame('Up to the Sum Insured\nIn-patient treatment in an AYUSH hospital')),
+  { m:'HIV / AIDS',
+    hff:function(){ return 'Covered · SAARC on request'; },
+    omp:function(){ return 'Covered · SAARC not available'; } },
+  { m:'OPD dental & ophthalmic',
+    hff:function(p){ return p === 'Platinum' ? 'Max Rs.5,000 in every block of 3 years' : HMIG_NA; },
+    omp:function(s){ return s >= 2500000 ? 'Max Rs.5,000 in every block of 3 years' : HMIG_NA; } },
+  { m:'Health check-up',
+    hff:function(){ return HMIG_NA; },
+    omp:function(){ return 'After every 3 claim-free years\n1% of average SI, max Rs.5,000 per person'; } },
+  { m:'Teleconsultation',
+    hff:function(){ return 'Max Rs.2,000 per family per policy period'; },
+    omp:function(){ return 'Max Rs.2,000 per person per policy period'; } },
+  { m:'Inbuilt accidental death / PTD',
+    hff:function(p,s){ return p === 'Platinum' ? '10% of Sum Insured (' + hMigRs(s*0.10) + ')\nNot for dependent children' : HMIG_NA; },
+    omp:function(s){ return s >= 1200000 ? '10% of Sum Insured (' + hMigRs(s*0.10) + ')\nNot for dependent children' : HMIG_NA; } },
+  Object.assign({ m:'Optional Personal Accident add-on' }, hMigSame('Optional, on extra premium')),
+  Object.assign({ m:'Specialised oncology outside India' }, hMigSame(HMIG_NA)),
+  { m:'Voluntary co-payment',
+    hff:function(){ return HMIG_NA; },
+    omp:function(s){ return s >= 200000 ? '10% or 20% of each claim\nWith a 10% or 20% premium discount' : HMIG_NA; } },
+  Object.assign({ m:'Members eligible under this plan' }, hMigSame(HMIG_FAMILY)),
+  Object.assign({ m:'Cross combination of parents and parents-in-law' }, hMigSame('Parents or parents-in-law — either of them')),
+  Object.assign({ m:'Dependent siblings' }, hMigSame('Covered — unmarried and financially dependent')),
+  Object.assign({ m:'Dependent children' }, hMigSame(HMIG_CHILD)),
+  { m:'Minimum family size',
+    hff:function(){ return '2 persons'; },
+    omp:function(){ return 'Proposer alone, or with family'; } }
+];
+/* v218: Bank Saathi Policy 2026 - Group. [start of the schedule label, cover under Plan A or B at Sum Insured s, schedule label].
+   One list serves both schedules; a Youth Eco Care label that differs has its own entry. */
+function hMigBspCap(a, b, note){ return function(p){ return 'Up to ' + hMigRs(p === 'A' ? a : b) + (note ? '\n' + note : ''); }; }
+function hMigBspPct(s, pct, cap){ return 'Up to ' + hMigRs(Math.min(s*pct, cap)) + ' per policy period\n' + Math.round(pct*100) + '% of Sum Insured, max ' + hMigRs(cap); }
+function hMigAlways(v){ return function(){ return v; }; }
+function hMigBspCaps(p, s){
+  const v = function(a, b){ return hMigRs(p === 'A' ? a : b); };
+  return 'Limits apply\nKnee or hip replacement, one side, excluding implant: ' + v(135000,165000) + '; piles, fistula, fissure, tonsillitis, sinusitis: ' + v(20000,30000)
+       + '; benign prostatic hypertrophy, hernia: ' + v(40000,50000) + '; appendicitis, gall bladder stones: ' + v(30000,40000) + '; hysterectomy: ' + v(40000,50000)
+       + '; age-related macular degeneration: ' + hMigRs(Math.min(s*0.10, s <= 1000000 ? 50000 : 150000)) + ' per policy period';
+}
+const HMIG_ASPER = hMigAlways('As per the limits of Sum Insured');
+const HMIG_BSP_MENTAL = 'only with two or more of: suicidal, aggressive or violent behaviour, no response to out-patient treatment';
+const HMIG_BSP = [
+  ['Room, Boarding', function(p,s){ return s <= 1000000 ? '1% of Sum Insured per day\n' + hMigRs(s*0.01) + ' per day'
+      : hMigRs(10000 + (s-1000000)*0.005) + ' per day\n1% of Rs.10 lakh plus 0.5% of every Rs.1 lakh above it'; }],
+  /* above Rs.10 lakh the prospectus prints only the increment, so no rupee figure is worked out */
+  ['Intensive Care Unit', function(p,s){ return s <= 1000000 ? '2% of Sum Insured per day\n' + hMigRs(s*0.02) + ' per day'
+      : '1% of every Rs.1 lakh of Sum Insured above Rs.10 lakh\nAs worded in the prospectus; the daily limit is the one on your policy schedule'; }],
+  ['Pre / Post Hospitalisation', hMigAlways('30 + 60 days')],
+  ['Day care procedures', hMigAlways('Covered\nListed procedures')],
+  ['Surgeon, anaesthetist', HMIG_ASPER],
+  ['Anaesthesia, blood', HMIG_ASPER],
+  ['Diagnostics and X-ray', hMigAlways('As per the limits of Sum Insured\nProsthetic devices only when implanted during surgery; external devices are not covered')],
+  ['Cataract limit per eye', hMigBspCap(32000, 40000, 'Including the lens; 2-year waiting period')],
+  ['Room rent upgradation add-on', hMigAlways(HMIG_NA)],
+  ['Specific disease capping', function(p,s,c){ return c.product !== 'YEC' && c.plan === 'Premium' ? 'Applies — limits listed below' : hMigBspCaps(p,s); }],
+  ['Unilateral Total Knee', hMigBspCap(135000, 165000, 'Excluding implant')],
+  ['Bilateral Total Knee', hMigAlways('No limit stated for both knees together')],
+  ['Unilateral Total Hip', hMigBspCap(135000, 165000, 'Excluding implant')],
+  ['Bilateral Total Hip', hMigAlways('No limit stated for both hips together')],
+  ['Piles, Fistula', hMigBspCap(20000, 30000)],
+  ['Benign Prostatic', hMigBspCap(40000, 50000)],
+  ['Appendicitis, Chole', hMigBspCap(30000, 40000, 'Appendicitis, gall bladder stones')],
+  ['Hysterectomy', hMigBspCap(40000, 50000)],
+  ['Internal congenital', hMigAlways('Up to the Sum Insured\nInternal congenital disease; nothing separate is stated for genetic disorders')],
+  ['Age-related macular', function(p,s){ return hMigBspPct(s, 0.10, s <= 1000000 ? 50000 : 150000); }],
+  ['Road ambulance', function(p,s){ return 'Up to ' + (p === 'A' ? 'Rs.1,000' : 'Rs.2,000') + ' per illness\n' + hMigRs(Math.min(s*0.01, p === 'A' ? 3000 : 10000)) + ' per policy period'; }],
+  ['Air ambulance', hMigAlways(HMIG_NA)],
+  ['Daily hospital cash', function(p,s){ return p === 'A' ? HMIG_NA : hMigRs(s*0.001) + ' per day (0.1% of SI)\nMax 10 days per illness; 1.5% of SI per policy period'; }],
+  ['Attendant allowance', function(p){ return p === 'A' ? HMIG_NA : 'Rs.500 per day, child of 90 days to 10 years\nMax 10 days per illness, 15 days per policy period'; }],
+  ['Restoration of Sum Insured', hMigAlways(HMIG_NA)],
+  ['Cumulative Bonus per claim-free year', hMigAlways(HMIG_NA)],
+  ['Alternative to Cumulative Bonus', hMigAlways(HMIG_NA)],
+  ['Pre-Existing Disease waiting', hMigAlways('3 Years')],
+  ['PED buyback option', hMigAlways(HMIG_NA)],
+  ['Initial waiting', hMigAlways('15 days')],
+  ['Diabetes', hMigAlways('90 days')],
+  ['Moratorium', hMigAlways('5 Years continuous')],
+  ['Modern treatment & mental', function(p,s){ return hMigModern(s) + '; mental illness 10% of SI, max ' + (p === 'A' ? 'Rs.50,000' : 'Rs.1,50,000') + ', ' + HMIG_BSP_MENTAL; }],
+  ['Modern treatment', function(p,s){ return hMigModern(s); }],
+  ['Mental illness cover', function(p,s){ return hMigBspPct(s, 0.10, p === 'A' ? 50000 : 150000) + '; ' + HMIG_BSP_MENTAL; }],
+  ['Critical Illness additional SI', hMigAlways(HMIG_NA)],
+  ['Additional Sum Insured for Critical', hMigAlways(HMIG_NA)],
+  ['Medical second opinion', function(p){ return (p === 'A' ? 'Rs.5,000' : 'Rs.10,000') + ' per policy period\n11 specified illnesses; hospitalisation claim must be admissible; once per illness per person in a lifetime'; }],
+  ['Non-network hospital co-payment', hMigAlways('No co-payment')],
+  ['Maternity', function(p,s){ return s >= 1000000 ? '2.5% of Sum Insured (' + hMigRs(s*0.025) + ')\n24-month wait; two deliveries in a lifetime; not with two or more living children'
+      : HMIG_NA + (p === 'B' ? '\nOnly for Sum Insured of Rs.10 lakh and above' : ''); }],
+  ['New born baby cover', hMigAlways('From day 1, up to the Sum Insured\nOn declaration and payment of premium')],
+  ['Assisted reproduction', function(p){ return p === 'A' ? HMIG_NA : 'Up to Rs.1,00,000, once in a lifetime\n36-month wait; not if the couple has a living child'; }],
+  ['Donor expenses — insured is DONOR', hMigAlways(HMIG_NA)],
+  ['Organ donor benefit — insured is DONOR', hMigAlways(HMIG_NA)],
+  ['Donor expenses — insured is RECIPIENT', hMigAlways('Up to the Sum Insured\nIn-patient expenses of the donor')],
+  ['Organ donor expenses — insured is RECIPIENT', hMigAlways('Up to the Sum Insured\nIn-patient expenses of the donor')],
+  ['Domiciliary hospitalisation', function(p,s){ return hMigBspPct(s, 0.10, p === 'A' ? 25000 : 50000); }],
+  ['Home care treatment', hMigAlways(HMIG_NA)],
+  ['Animal / dog bite immunisation', hMigAlways('Max Rs.5,000 per policy period\nPart of the domiciliary limit')],
+  ['AYUSH treatment', function(p,s){ return 'Up to 25% of Sum Insured (' + hMigRs(s*0.25) + ')\nIn-patient treatment'; }],
+  ['HIV / AIDS cover', hMigAlways('Covered')],
+  ['HIV / AIDS', hMigAlways('Covered · SAARC not available')],
+  ['OPD dental', hMigAlways(HMIG_NA)],
+  ['Health check-up', hMigAlways(HMIG_NA)],
+  ['Cost of health check-up', hMigAlways(HMIG_NA)],
+  ['Teleconsultation', hMigAlways('Max Rs.2,000 per family per policy period')],
+  ['Telemedicine', hMigAlways('Max Rs.2,000 per family per policy period')],
+  ['Inbuilt accidental death / PTD', hMigAlways(HMIG_NA)],
+  ['Optional Personal Accident add-on', hMigAlways(HMIG_NA)],
+  ['Specialised oncology outside India', hMigAlways(HMIG_NA)],
+  ['Voluntary co-payment', hMigAlways(HMIG_NA)],
+  ['Basis of cover offered', hMigAlways('Family cover\nOne premium for a family of up to 5 members')],
+  ['Entry age', hMigAlways('Proposer 18 to 70 years · Renewable every year\nWhile the proposer holds the account with the partner bank')],
+  ['Sum Insured range', hMigAlways('Rs.2 lakh to Rs.25 lakh')],
+  ['Policy term', hMigAlways('1 year')],
+  ['Members eligible under this plan', hMigAlways('Self + Spouse + up to 3 Dependent Children')],
+  ['Cross combination of parents', hMigAlways('Not available\nParents and parents-in-law cannot be covered')],
+  ['Dependent siblings', hMigAlways('Not available')],
+  ['Self and legally wedded spouse', hMigAlways('Covered')],
+  ['Dependent children — natural or legally adopted', function(p,s,c){ return c.product === 'YEC' ? 'Up to 18 years\nFrom 1 day old'
+      : 'Day 1 to 18 years, up to three children\nSon up to 26 if a dependent student; daughter until married; divorced or widowed daughter at any age'; }],
+  ['Maximum dependent children', hMigAlways('3 children')],
+  ['Male child in continued education', hMigAlways('Up to 26 years')],
+  ['Female child', hMigAlways('Until she marries')],
+  ['Divorced or widowed daughter', hMigAlways('Covered irrespective of age')],
+  ['Physically or mentally challenged child', hMigAlways('No separate age provision')],
+  ['Minimum family size', hMigAlways('Proposer alone, or with family')]
+];
+/* Youth Eco Care terms that its benefit schedule carries in notes rather than rows: [schedule row they follow, row] */
+const HMIG_YEC_EXTRA = [
+  ['Cataract limit per eye', 'Specific disease capping', 'No disease-wise limits\nOther than the cataract limit above'],
+  ['Daily hospital cash', 'Attendant allowance', 'Not available'],
+  ['Maternity', 'New born baby cover', 'Can be added from day 1 to day 90\nOn pro-rata premium'],
+  ['Dependent children', 'Maximum dependent children', '4 children']
+];
+/* conditions of the quoted plan that sit in a note below its schedule row and change what the figure is worth */
+function hMigQuotedNote(st, head, value){
+  if(/^Not available/i.test(value)) return '';
+  const is = function(t){ return head.indexOf(t) === 0; }, single = st.basis === 'individual';
+  if(is('Maternity')) return 'Not with two or more living children; cover must have run 24 months for both spouses';
+  if(st.product === 'YEC') return is('Daily hospital cash') ? '3-day deductible: nothing is paid for the first 3 days'
+    : is('Domiciliary') ? '3-day deductible'
+    : is('Additional Sum Insured for Critical') ? 'Used only after the base Sum Insured is consumed'
+    : is('Initial waiting') ? 'Nor after 12 months of continuous cover' : '';
+  if(is('Daily hospital cash') || is('Attendant allowance')) return '5-day deductible: nothing is paid for the first 5 days of each illness';
+  if(is('Assisted reproduction')) return 'Part of the Sum Insured; not if the couple has a living child';
+  if(is('Medical second opinion')) return 'Hospitalisation claim must be admissible; once per illness per person in a lifetime';
+  if(is('Critical Illness additional SI')) return 'Used before the base Sum Insured' + (single ? '' : '; once used up, not available to the other members');
+  if(is('Donor expenses — insured is DONOR')) return 'After 12 months of continuous cover';
+  if(is('Restoration of Sum Insured')){
+    const who = single ? '; then only for a different illness or injury' : '; then only for the other members';
+    return st.plan === 'Premium' ? 'Only when a single claim, other than the first, exceeds the Sum Insured' + who
+         : st.plan === 'Elite' ? 'Only when a single claim exceeds the Sum Insured' + who
+         : st.si < 5000000 ? 'Only when one member alone uses up the Sum Insured' + who : 'Once the Sum Insured is fully used; for later claims in the same policy period';
+  }
+  return '';
+}
+/* the Youth Eco Care card as a comparison state */
+function hMigYecState(){
+  const list = yState.basis === 'floater_floater' ? yState.group1.concat(yState.group2) : yState.members;
+  return { product:'YEC', migration: yState.bankSaathi ? 'bank_saathi' : 'none', migPrevSi: yState.migPrevSi, plan: yState.plan, si: yState.si,
+           basis: yState.basis, family: list.length > 1 };
+}
+/* notes printed under the comparison, on screen and in the PDF */
+function hMigNotes(c){
+  const n = ['This comparison is a summary to help you see what changes on migration. Limits of the existing policy are those of its current '
+           + 'prospectus for the plan and Sum Insured shown; the cover you actually hold is as stated in your own policy schedule. '
+           + 'Continuity benefits earned under the existing policy are carried over on migration.'];
+  if(c.prev.kind === 'OMP' && c.floater) n.push('Under Individual Mediclaim each member has a separate Sum Insured. On a family floater the one Sum Insured shown is shared by all the members covered.');
+  if(c.prev.kind === 'HFF') n.push('Optional covers held under the existing policy, such as Personal Accident or Life Hardship Survival Benefit, are not compared here.');
+  else if(c.prev.kind === 'OMP') n.push('Optional covers held under the existing policy, such as Personal Accident, are not compared here.');
+  if(c.prev.kind === 'BSP') n.push('Apply for migration at least 30 days before the Bank Saathi policy falls due for renewal. Waiting periods apply afresh on any increase in Sum Insured.');
+  return n;
+}
+/* a document that accepts every drawing call and draws nothing */
+function hMigNullDoc(){
+  const fn = function(){ return p; };
+  const pg = { pageSize:{ getWidth:function(){ return 595.28; }, getHeight:function(){ return 841.89; } },
+               getNumberOfPages:function(){ return 1; } };
+  const p = new Proxy(fn, { get:function(t, k){
+    if(k === 'internal') return pg;
+    if(k === 'splitTextToSize') return function(s){ return String(s).split('\n'); };
+    if(k === 'getTextWidth' || k === 'getStringUnitWidth' || k === 'getNumberOfPages') return function(){ return 1; };
+    return fn;
+  } });
+  return p;
+}
+/* { prev, plan, si, rows:[{ sec, label, prev, osss }] } for the state given, or null when not a migration */
+function hMigCompareData(st){
+  st = st || hState;
+  const prev = hMigPrev(st);
+  if(!prev) return null;
+  const got = [];
+  const yec = st.product === 'YEC';
+  if(yec){
+    drawYECBenefitPages(hMigNullDoc(), st.plan, st.si, !!st.family, got);
+    HMIG_YEC_EXTRA.forEach(function(x){
+      const i = got.findIndex(function(r){ return r.label.indexOf(x[0]) === 0; });
+      if(i >= 0) got.splice(i + 1, 0, { sec: got[i].sec, label: x[1], value: x[2] });
+    });
+  } else drawOSSSBenefitPages(hMigNullDoc(), st.plan, st.si, st.basis !== 'individual', got);
+  const rows = [];
+  let capped = false;
+  got.forEach(function(r){
+    const letter = String(r.sec).charAt(0);
+    if('ABCDEFGHI'.indexOf(letter) < 0) return;
+    /* a schedule label whose name itself runs on to a second line ends its first line with a comma */
+    const parts = r.label.replace(/,\n/g, ', ').split('\n'), head = parts[0];
+    const e = HMIG_ROWS.find(function(x){ return head.indexOf(x.m) === 0; });
+    let v;
+    if(prev.kind === 'BSP'){
+      const b = HMIG_BSP.find(function(x){ return head.toLowerCase().indexOf(x[0].toLowerCase()) === 0; });
+      if(!b) return;
+      v = b[1](prev.plan, prev.si, st);
+    }
+    else if(e) v = prev.kind === 'HFF' ? e.hff(prev.plan, prev.si) : e.omp(prev.si);
+    else if(letter === 'A' && capped) v = 'No separate limit';     /* the capped ailments listed under the Premium plan */
+    else return;
+    if(head.indexOf('Specific disease capping') === 0) capped = true;
+    /* the note under a schedule label states the quoted plan's own terms, so it goes with that plan's figure */
+    const sub = parts.slice(1).join(' '), more = hMigQuotedNote(st, head, r.value);
+    /* the Sampoorna prospectus offers the waiting-period buyback on fresh proposals, not on migrated or ported policies */
+    const val = head.indexOf('PED buyback option') === 0 ? 'Not available\nOffered on fresh proposals only, not on migration'
+      : r.value + (sub && !/(set out|listed) in full below/i.test(sub) && !/^(Not available|Not applicable)/i.test(r.value) ? '\n' + sub : '') + (more ? '\n' + more : '');
+    rows.push({ sec: String(r.sec).replace(/^[A-Z]\s+/, ''), label: head, prev: v, osss: val });
+  });
+  return { product: yec ? 'YEC' : 'OSSS', prev: prev, plan: st.plan, si: st.si, floater: st.basis !== 'individual', rows: rows };
+}
+function hMigHeads(c){
+  return { prev: c.prev.name + (c.prev.plan ? ' — ' + (c.prev.kind === 'BSP' ? 'Plan ' + c.prev.plan : c.prev.plan + ' Plan') : ''), prevSi: 'Sum Insured ' + hMigSiText(c.prev.si),
+           osss: (c.product === 'YEC' ? 'Youth Eco Care — ' : 'Sampoorna Swasthya Suraksha — ') + c.plan + ' Plan', osssSi: 'Sum Insured ' + hMigSiText(c.si) };
+}
+/* on-screen table */
+function hMigTableHtml(c){
+  const esc = function(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
+  const cell = function(s, cls){
+    const parts = String(s).split('\n'), na = /^Not available/i.test(s);
+    return '<td class="' + cls + (na ? ' na' : '') + '">' + esc(parts.shift()) + (parts.length ? '<small>' + esc(parts.join('; ')) + '</small>' : '') + '</td>';
+  };
+  const h = hMigHeads(c);
+  let html = '<table class="hmig-tbl"><thead><tr><th style="width:33%">Benefit</th><th>Existing: ' + esc(h.prev) + '<small>' + esc(h.prevSi)
+           + '</small></th><th>Proposed: ' + esc(h.osss) + '<small>' + esc(h.osssSi) + '</small></th></tr></thead><tbody>';
+  let sec = null;
+  c.rows.forEach(function(r){
+    if(r.sec !== sec){ sec = r.sec; html += '<tr class="hmig-sec"><td colspan="3">' + esc(sec) + '</td></tr>'; }
+    html += '<tr>' + cell(r.label, 'l') + cell(r.prev, 'p') + cell(r.osss, 'o') + '</tr>';
+  });
+  return html + '</tbody></table>' + hMigNotes(c).map(function(t){ return '<div class="hint">' + esc(t) + '</div>'; }).join('');
+}
+/* v218: `id` is the card's id prefix - 'hMig' (Sampoorna, the default) or 'yMig' (Youth Eco Care) */
+function hMigRenderUI(id){
+  id = id || 'hMig';
+  const el = function(k){ return document.getElementById(id + k); };
+  const wrap = el('CmpWrap');
+  if(!wrap) return;
+  const own = id === 'yMig' ? yState : hState, st = id === 'yMig' ? hMigYecState() : hState;
+  const prev = hMigPrev(st);
+  wrap.style.display = prev ? 'block' : 'none';
+  if(!prev) return;
+  own.migPrevSi = prev.si;
+  const sel = el('PrevSi'), list = hMigSiList(st.migration);
+  const key = st.migration + ':' + list.length;
+  if(sel.dataset.key !== key){
+    sel.innerHTML = list.map(function(v){ return '<option value="' + v + '">' + hMigSiText(v) + '</option>'; }).join('');
+    sel.dataset.key = key;
+  }
+  sel.value = String(prev.si);
+  el('PrevSiWrap').style.display = list.length > 1 ? 'block' : 'none';
+  el('PrevSiLbl').textContent = 'Existing ' + prev.name + ' Sum Insured';
+  const c = hMigCompareData(st), h = hMigHeads(c);
+  el('CmpHead').textContent = 'Comparing ' + h.prev + ', ' + h.prevSi + ' with ' + h.osss + ', ' + h.osssSi + '.';
+  const box = el('CmpTable');
+  if(box.style.display !== 'none') box.innerHTML = hMigTableHtml(c);
+}
+/* comparison page(s) for the quote PDF */
+function drawHMigComparePages(doc, c){
+  var W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  var M = 26, CW = W - 2*M, LBLW = 168, VW = (CW - LBLW)/2, PADX = 7, FS = 7.9, LH = 10.2, PADY = 5.5;
+  var NAVY=[13,44,94], NAVY2=[18,50,95], BLUE=[37,64,143], BLUELT=[219,230,245], SOFT=[238,243,251], WHITE=[255,255,255],
+      INK=[18,33,63], MUTE=[110,125,150], LINE=[195,208,228], GREEN=[233,247,239], GREENINK=[20,96,58], GOLD=[184,147,47];
+  var X1 = M + LBLW, X2 = X1 + VW, y = 0, h = hMigHeads(c);
+  function fill(k){ doc.setFillColor(k[0],k[1],k[2]); }
+  function ink(k){ doc.setTextColor(k[0],k[1],k[2]); }
+  function header(){
+    fill(NAVY); doc.rect(M, M, CW, 34, 'F');
+    fill(GOLD); doc.rect(M, M+31, CW, 3, 'F');
+    ink(WHITE); doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setCharSpace(0.55);
+    doc.text('BENEFIT COMPARISON ON MIGRATION', M+12, M+14);
+    doc.setCharSpace(0); doc.setFont('helvetica','normal'); doc.setFontSize(7.0); doc.setTextColor(197,217,242);
+    doc.text('YOUR EXISTING POLICY AND THE PLAN NOW QUOTED, BENEFIT BY BENEFIT', M+12, M+25);
+    y = M + 34 + 8;
+    var hh = 30;
+    fill(NAVY2); doc.rect(M, y, LBLW, hh, 'F');
+    fill(MUTE);  doc.rect(X1, y, VW, hh, 'F');
+    fill(BLUE);  doc.rect(X2, y, VW, hh, 'F');
+    ink(WHITE); doc.setFont('helvetica','bold'); doc.setFontSize(7.6);
+    doc.text('BENEFIT / FEATURE', M+PADX, y+17.5);
+    doc.text(doc.splitTextToSize('EXISTING: ' + h.prev.toUpperCase(), VW - 2*PADX).slice(0,2), X1+PADX, y+10.5);
+    doc.text(doc.splitTextToSize('PROPOSED: ' + h.osss.toUpperCase(), VW - 2*PADX).slice(0,2), X2+PADX, y+10.5);
+    doc.setFont('helvetica','normal'); doc.setFontSize(6.6);
+    doc.text(h.prevSi, X1+PADX, y+26);
+    doc.text(h.osssSi, X2+PADX, y+26);
+    y += hh;
+  }
+  function footer(){
+    doc.setDrawColor(LINE[0],LINE[1],LINE[2]); doc.setLineWidth(0.4); doc.line(M, H-26, W-M, H-26);
+    ink(MUTE); doc.setFont('helvetica','normal'); doc.setFontSize(6.4);
+    doc.text('Benefit limits as per the prospectus of each policy; the policy wording prevails', M, H-17);
+    doc.setFont('helvetica','bold'); doc.text('Benefit Comparison', W-M, H-17, {align:'right'});
+  }
+  function space(need){ if(y + need > H - 34){ footer(); doc.addPage(); header(); } }
+  function lines(s, w, bold){
+    var parts = String(s).split('\n');
+    doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(FS);
+    var a = doc.splitTextToSize(parts.shift(), w);
+    doc.setFont('helvetica','normal'); doc.setFontSize(FS-1.3);
+    var b = parts.length ? doc.splitTextToSize(parts.join('; '), w) : [];
+    return { a:a, b:b, h:a.length*LH + b.length*(LH-1.8) };
+  }
+  function put(L, x, yy, colour, bold){
+    var ty = yy + PADY + LH*0.68, i;
+    ink(colour); doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(FS);
+    for(i=0;i<L.a.length;i++){ doc.text(L.a[i], x+PADX, ty); ty += LH; }
+    ink(MUTE); doc.setFont('helvetica','normal'); doc.setFontSize(FS-1.3);
+    ty -= 1.2;
+    for(i=0;i<L.b.length;i++){ doc.text(L.b[i], x+PADX, ty); ty += (LH-1.8); }
+  }
+  doc.addPage(); header();
+  var sec = null;
+  c.rows.forEach(function(r){
+    var naP = /^Not available/i.test(r.prev), naO = /^(Not available|Not applicable)/i.test(r.osss);
+    var a = lines(r.label, LBLW - 2*PADX, true), b = lines(r.prev, VW - 2*PADX, !naP), o = lines(r.osss, VW - 2*PADX, !naO);
+    var hRow = Math.max(20, 2*PADY + Math.max(a.h, b.h, o.h));
+    if(r.sec !== sec){
+      space(15 + hRow + 4);
+      sec = r.sec;
+      fill(BLUELT); doc.rect(M, y, CW, 15, 'F'); fill(NAVY); doc.rect(M, y, 3.2, 15, 'F');
+      ink(NAVY); doc.setFont('helvetica','bold'); doc.setFontSize(7.2); doc.setCharSpace(0.4);
+      doc.text(sec, M+PADX+2, y+10.2); doc.setCharSpace(0);
+      y += 15;
+    } else space(hRow + 4);
+    fill(SOFT); doc.rect(M, y, LBLW, hRow, 'F');
+    fill(WHITE); doc.rect(X1, y, VW, hRow, 'F');
+    fill(naO ? WHITE : GREEN); doc.rect(X2, y, VW, hRow, 'F');
+    doc.setDrawColor(LINE[0],LINE[1],LINE[2]); doc.setLineWidth(0.35);
+    doc.rect(M, y, CW, hRow); doc.line(X1, y, X1, y+hRow); doc.line(X2, y, X2, y+hRow);
+    put(a, M, y, INK, true);
+    put(b, X1, y, naP ? MUTE : INK, !naP);
+    put(o, X2, y, naO ? MUTE : GREENINK, !naO);
+    y += hRow;
+  });
+  /* the notes stay together: measured first, so a page break never leaves one line on its own */
+  doc.setFont('helvetica','normal'); doc.setFontSize(FS-0.8);
+  var notes = hMigNotes(c).map(function(t){ return doc.splitTextToSize(t, CW - 2*PADX); }), need = 10;
+  notes.forEach(function(nl){ need += nl.length*(LH-0.8) + 4; });
+  space(need);
+  ink(INK); doc.setFont('helvetica','normal'); doc.setFontSize(FS-0.8);
+  notes.forEach(function(nl, k){
+    y += (k ? 4 : 10);
+    for(var n=0;n<nl.length;n++){ y += (LH-0.8); doc.text(nl[n], M+PADX, y); }
+  });
+  footer();
+}
+
 function generateHealthPDF(r, hStateSnap){
   const R = OICPDF.money;
   let costCode = '';
@@ -20698,6 +21556,14 @@ function generateHealthPDF(r, hStateSnap){
     filename: 'Oriental_OSSSP_' + plan + '_' + String(siLabel).replace(/[^A-Za-z0-9]/g,'') + '_Zone' + zone + '_' + quoteId + '.pdf'
   });
 
+  /* v215: on a migration quote, the existing policy against the plan quoted, benefit by benefit */
+  try{
+    if(typeof hState !== 'undefined' && hState.migration !== 'none' && hState.migCompare !== false){
+      const cmp = hMigCompareData(Object.assign({}, hState, { plan: plan, si: si, basis: basis }));
+      if(cmp && cmp.rows.length) OICI18N.pages(__out.doc, function(d){ drawHMigComparePages(d, cmp); });
+    }
+  }catch(e){ console.error('migration comparison page skipped:', e); }
+
   /* Append the colour benefit schedule so every OSSS quote goes out with the
      full plan comparison behind it, in the same format as the printed sheet. */
   try{ OICI18N.pages(__out.doc, function(d){ drawOSSSBenefitPages(d, plan, si, (hStateSnap.basis !== 'individual')); }); }
@@ -20724,7 +21590,8 @@ function generateHealthPDF(r, hStateSnap){
    Draws onto the jsPDF document OICPDF.render() already returned, so nothing
    in the shared PDF engine or in any other module is touched.
    ══════════════════════════════════════════════════════════════════════════ */
-function drawYECBenefitPages(doc, selectedPlan, si, isFamily){
+function drawYECBenefitPages(doc, selectedPlan, si, isFamily, collect){
+  /* v218: `collect` records every row() as { sec, label, value } instead of drawing, as in drawOSSSBenefitPages */
   var W = doc.internal.pageSize.getWidth();
   var H = doc.internal.pageSize.getHeight();
   var M = 26, CW = W - 2*M;
@@ -20787,6 +21654,7 @@ function drawYECBenefitPages(doc, selectedPlan, si, isFamily){
   }
 
   function section(title){
+    if(collect) collect.sec = title;
     space(46);
     setFill(BLUELT); doc.rect(M, y, CW, 16, 'F');
     setFill(NAVY);   doc.rect(M, y, 3.2, 16, 'F');
@@ -20801,6 +21669,7 @@ function drawYECBenefitPages(doc, selectedPlan, si, isFamily){
   function row(label, cells, opts){
     opts = opts || {};
     var raw = (cells && cells[selIdx] != null) ? String(cells[selIdx]) : '\u2014';
+    if(collect){ collect.push({ sec: collect.sec || '', label: String(label), value: raw }); return; }
     var absent = /^(Not available|Not applicable|Not covered)/i.test(raw);
 
     var lparts = String(label).split('\n');
@@ -21361,6 +22230,14 @@ function generateYecPDF(r, yStateSnap){
     totalValue: R(r.grandTotal),
     filename: 'Oriental_YEC_' + plan + '_' + String(siLabel).replace(/[^A-Za-z0-9]/g,'') + '_' + quoteId + '.pdf'
   });
+
+  /* v218: the previous policy is Bank Saathi - benefit by benefit against the plan quoted */
+  try{
+    if(yState.bankSaathi && yState.migCompare !== false){
+      const cmp = hMigCompareData(Object.assign(hMigYecState(), { plan: plan, si: si, basis: basis, family: mr.length > 1 }));
+      if(cmp && cmp.rows.length) OICI18N.pages(__out.doc, function(d){ drawHMigComparePages(d, cmp); });
+    }
+  }catch(e){ console.error('migration comparison page skipped:', e); }
 
   /* Append the colour benefit schedule so every YEC quote goes out with the
      quoted plan's full cover behind it, SI-banded limits already resolved. */
@@ -22141,6 +23018,8 @@ function _trendComputeAt(idv){
     nilDepDiscount: Math.min(Math.max(parseFloat(state.nilDepDiscount) || 0, 0), nilDepDiscCapFor(state.vehicleType)),
     paUnPax:      parseInt($$('paUnPax').value,10) || 0,
     paUnSI:       state.paUnSI,
+    occCount:     occCountNow(),
+    occRate:      occRateNow(),
     llNFPPCount:  parseInt($$('llNFPPCount').value, 10) || 0,
     llGccvCount:  Math.max(parseInt(($$('llGccvCount') && $$('llGccvCount').value) || '1', 10) || 1, 1),
     cpaTerm:      state.cpaTerm  || '1yr',
@@ -22679,6 +23558,8 @@ async function loadSavedQuoteIntoForm(id, asDuplicate){
        discounts are not overwritten by the automatic ones on the refresh below. */
     if(d.switches){
       state.switches = Object.assign({}, state.switches, d.switches);
+      if(!d.cpaWhy) state.switches.cpa = true;   /* v216: Owner PA off without a reason comes back on */
+      if($$('cpaWhy')) $$('cpaWhy').value = d.cpaWhy || '';
       _imt23ManualOff = !d.switches.imt23;
     }
     _sipManualOverride = true; _sipClamp = null;
@@ -23718,15 +24599,71 @@ const VERIFIED_CASES = [
                 document.querySelectorAll('*').forEach(e => { for(const a of e.attributes) if(a.value.includes('\u20b9')) n++; });
                 const pre = [...new Set([...document.querySelectorAll('[data-prefix]')].map(e => e.dataset.prefix))].join(',');
                 return (m ? m[0] : txt.slice(0, 60)) + '|' + n + '|' + pre; } },
+  { label:'v216 four-layer structure (Head Office circular 14-12-2026): private car, 5 seats, Section II 5 x Rs.50 = 250, owner PA 320, occupants PA 5 x Rs.2 lakh x Rs.12 = 120 (v219, INLIAS), on a Liability Only policy too; two-wheeler (v220, Head Office FSD V1.1) 2 seats x Rs.50 = 100, a typed rate of 60 gives 120, PA 2 x Rs.2 lakh x Rs.20 = 80; a goods carrier keeps LL to paid driver Rs.50; the PDF prints Sections I to IV and their totals add up to the net premium; add-on pages call own damage Section IV', expect:'250/320/120|250/320/120|100/360/80|120/360/80|LL 50|4/4/0|true|damage under Section IV and Section II',
+    check:()=>{ const run = (c, n, f) => { window._stRun(c); if(f) f(); window.calculate(true); const q = state.lastQuote, a = k => (q.extras.items.find(i => i.sec === k) || {}).amount; return n(q, a); };
+                const all = () => { state.switches.llDrv = true; state.switches.paUn = true; };
+                const car = pt => run(['privateCar','s2','B',2,600000,'petrol',pt,2,0,0,0,0], (q, a) => [a('II'), a('IIIi'), a('IIIii')].join('/'), () => { all(); $('paUnPax').value = '5'; state.paUnSI = 200000; });
+                const o = [car('comprehensive')]; const qc = state.lastQuote; o.push(car('thirdParty'));
+                const tw = rate => run(['twoWheeler','s2','B',2,60000,'petrol','comprehensive',2,0,0,0,0], (q, a) => [a('II'), a('IIIi'), a('IIIii')].join('/'), () => { all(); $('paUnPax').value = '2'; $('occRate').value = rate; });
+                o.push(tw(''), tw('60')); $('occRate').value = ''; clearErrors();
+                o.push(run(['commercial','s1','B',2,600000,'diesel','comprehensive',2,0,0,0,1], q => 'LL ' + (q.extras.items.find(i => /^LL to Paid Driver/.test(i.name)) || {}).amount, () => { state.switches.llDrv = true; }));
+                $('paUnPax').value = '1';
+                const txt = generatePDF(qc).doc.output(), has = t => txt.includes(t);
+                o.push(['Section I - Third', 'Section II - Legal', 'Section III - Personal', 'Section IV - Own'].filter(has).length + '/' + ['Total Section I)', 'Persons covered: 5', 'Total Section III', 'Total Section IV'].filter(has).length + '/' + ['Section I - Own', 'PA Unnamed', 'LL Paid Driver'].filter(has).length);
+                const rs = l => { const i = txt.indexOf(l + ')'); const m = i < 0 ? null : txt.slice(i).match(/\(Rs\. ([\d,]+)\)/); return m ? +m[1].replace(/,/g, '') : 0; };
+                o.push(rs('Total Section I') + rs('Persons covered: 5') + rs('Total Section III') + rs('Total Section IV') === Math.round(qc.subtotal));
+                o.push(motorOdSecIV('damage under Section 1 and Section II'));
+                return o.join('|'); } },
+  { label:'v219 INLIAS [policy ref], private car, 7 seats, zone B, over 10 years, IDV 1,80,000, OD discount 75%, NCB 20%, RSA 100: own damage 1,234, third party 3,416, occupants liability 7 x 50 = 350, owner PA 320, occupants PA 7 x Rs.2 lakh x Rs.12 = 168, net 5,588, total 6,594', expect:'1234/3416/350/320/168/5588/6594',
+    check:()=>{ window._stRun(['privateCar','s2','B',12,180000,'diesel','comprehensive',0,0,0,0,0]);
+                const c = $('seatCap').value, p = $('paUnPax').value, si = state.paUnSI;
+                try{ $('seatCap').value = '7'; $('paUnPax').value = '7'; state.paUnSI = 200000; state.switches.llDrv = true; state.switches.paUn = true; state.switches.cpa = true; state.ncbYears = 1; state.odDiscount = 75;
+                  const r = document.querySelector('#addonsGrid input[data-addon="rsa"]'), rw = r && r.checked; if(r) r.checked = true;
+                  window.calculate(true); if(r) r.checked = rw;
+                  const q = state.lastQuote, a = k => (q.extras.items.find(i => i.sec === k) || {}).amount;
+                  return [Math.round(q.netOD), Math.round(q.tpBase), a('II'), a('IIIi'), a('IIIii'), Math.round(q.subtotal), Math.round(q.total)].join('/');
+                } finally { $('seatCap').value = c; $('paUnPax').value = p; state.paUnSI = si; state.switches.llDrv = false; state.switches.paUn = false; } } },
+  { label:'v216 Owner PA is automatic on every class with a liability section (two-wheeler 360, others 320), every quick quote carries it, and switching it off needs a reason; a goods carrier never charges PA to un-named persons even if the switch is on', expect:'320/360/360/320/320/320|true|blocked/none|0',
+    check:()=>{ const pa = q => (q.extras.items.find(i => i.sec === 'IIIi') || {}).amount || 'none', C = [['privateCar','s2','B',2,600000,'petrol','thirdParty',2,0,0,0,0],['twoWheeler','s2','B',2,60000,'petrol','thirdParty',2,0,0,0,0],['twoWheelerHire','s2','B',2,60000,'petrol','thirdParty',2,1,0,0,0],['pccv','taxi1000to1500','B',2,600000,'petrol','thirdParty',2,4,0,0,0],['commercial','s1','B',2,600000,'diesel','thirdParty',2,0,0,0,1],['misc','miscOther','B',2,600000,'diesel','thirdParty',2,0,0,0,1]];
+                const o = [C.map(c => { window._stRun(c); return pa(state.lastQuote); }).join('/'), MOTOR_PRESETS.every(p => p.sw.cpa)];
+                window._stRun(C[0]); const why = $('cpaWhy').value; state.switches.cpa = false; $('cpaWhy').value = ''; const was = state.lastQuote; window.calculate(true); const b = state.lastQuote === was ? 'blocked' : 'quoted';
+                $('cpaWhy').value = 'pa'; window.calculate(true); o.push(b + '/' + pa(state.lastQuote)); state.switches.cpa = true; $('cpaWhy').value = why; clearErrors();
+                window._stRun(C[4]); state.switches.paUn = true; $('paUnPax').value = '2'; window.calculate(true); o.push(state.lastQuote.extras.items.filter(i => i.sec === 'IIIii').length); state.switches.paUn = false; $('paUnPax').value = '1'; return o.join('|'); } },
+  { label:'v216 Customer Option Form: printed behind a private car / two-wheeler quote with the four section premiums adding up to the net premium, on one page; not on stand-alone OD, not for a goods carrier, not with the box unticked; the box is off until the agent ticks it (v217)', expect:'1/0/0/0|true|true|false',
+    check:()=>{ const n = (c, f) => { window._stRun(c); if(f) f(); window.calculate(true); return generatePDF(state.lastQuote).doc.output().split('(CUSTOMER OPTION FORM)').length - 1; };
+                const car = pt => ['privateCar','s2','B',2,600000,'petrol',pt,2,0,0,0,0], keep = $('optForm').checked; $('optForm').checked = true;
+                try{ const a = [n(car('comprehensive'), () => { state.switches.llDrv = true; })]; const q = state.lastQuote;
+                  const D = new window.jspdf.jsPDF({ unit:'pt', format:'a4' }), p0 = D.getNumberOfPages(), yEnd = drawMotorOptionForm(D, q, 'T'), t = D.output();
+                  const rs = [...t.slice(t.indexOf('(CUSTOMER OPTION FORM)')).matchAll(/\(Rs\. ([\d,]+)\)/g)].map(m => +m[1].replace(/,/g, ''));
+                  const sumOk = rs[0] + rs[1] + rs[2] + rs[3] === Math.round(q.subtotal) && rs[4] === Math.round(q.subtotal) && rs[6] === Math.round(q.total);
+                  a.push(n(car('odOnly')), n(['commercial','s1','B',2,600000,'diesel','comprehensive',2,0,0,0,1])); $('optForm').checked = false; a.push(n(car('comprehensive')));
+                  return a.join('/') + '|' + sumOk + '|' + (yEnd < 820 && D.getNumberOfPages() === p0 + 1) + '|' + $('optForm').defaultChecked; } finally { $('optForm').checked = keep; } } },
   { label:'Bundled Private Car, Engine Protect discount (INLIAS [policy ref], 27-09-2026): new Honda Amaze 1001-1500cc, Zone B, 3-year package, IDV 8,81,000, SIP 90%, Nil Dep less 40%: basic OD 28,113, SIP 25,302, Engine Protect 1,410 less 212 (CC 1500 or less and IDV Rs.10 lakh or less) = 1,198, Nil Dep 3,260 less 1,304 = 1,956, Return to Invoice 881 (0.10% of IDV under the revised RTI guidelines of 01-10-2026; the INLIAS sheet, issued before them, charged 2,643 at 0.30%), Consumables 881, TP 10,640, PA owner-driver 900, LL paid driver 150, total premium 19,417, total 22,913 (the discount used to be dropped for Bundled policies)', expect:'28113/25302/1410/1198/3260/1956/881/881/10640/19417/22913',
     check:()=>{ window._stRun(['privateCar','s2','B',0,881000,'petrol','comprehensive',0,0,0,0,0]);
-                state.policyTerm = '3yr'; state.cpaTerm = '3yr'; state.llTerm = '3yr'; state.switches.llDrv = true;
+                state.policyTerm = '3yr'; state.cpaTerm = '3yr'; state.llTerm = '3yr'; state.switches.llDrv = true; $('occCount').value = '1'; $('occRate').value = '50';   /* that sheet is from before the four-layer structure: one paid driver at Rs.50 a year */
                 $('regDate').value = '2026-09-15'; $('incDate').value = '2026-09-15';
                 document.querySelectorAll('#addonsGrid input').forEach(i => i.checked = ['engineProtect','nilDep','rti','consumables'].includes(i.dataset.addon));
                 _sipManualOverride = true; state.odDiscount = 90; state.nilDepDiscount = 40; window.calculate(true);
                 const q = state.lastQuote, it = k => (q.addons.items || []).find(a => a.key === k) || {};
                 const ep = it('engineProtect'), nd = it('nilDep');
-                return [q.odBase, q.odDiscountAmt, ep.grossAmount, ep.amount, nd.grossAmount, nd.amount, it('rti').amount, it('consumables').amount, q.tpBase, q.subtotal, q.total].join('/'); } },
+                $('occRate').value = ''; return [q.odBase, q.odDiscountAmt, ep.grossAmount, ep.amount, nd.grossAmount, nd.amount, it('rti').amount, it('consumables').amount, q.tpBase, q.subtotal, q.total].join('/'); } },
+  { label:'v221 a TP Only quote stays TP Only when the class changes or the registration date becomes today (it used to turn into Package with the IDV box hidden); a standalone OD moves to Package and the quick quote chip goes off; a refused recalculation greys the earlier quote and names the field, and the next good one clears it', expect:'twoWheeler/polTP/5yr|polComp/none/true|true/Enter IDV/false',
+    check:()=>{ const iso = localISO(), pol = () => document.querySelector('input[name="policy"]:checked').id, card = $('resultCard'), vis = card.classList.contains('visible'), mp = state.motorPreset, o = [];
+                const pick = id => { $(id).checked = true; $(id).dispatchEvent(new Event('change', { bubbles:true })); };
+                try{ window._stRun(['privateCar','s2','B',0,600000,'petrol','thirdParty',0,0,0,0,0]); pick('polTP'); $('regDate').value = iso; state.vehicleType = 'twoWheeler'; state.policyTerm = '1yr'; autoBundleForNewVehicle(); o.push([state.vehicleType, pol(), state.policyTerm].join('/'));
+                  state.motorPreset = 'tpOnly'; pick('polOD'); autoBundleForNewVehicle(); o.push([pol(), state.motorPreset || 'none', $('idvFieldWrap').classList.contains('visible')].join('/'));
+                  window._stRun(['privateCar','s2','B',2,600000,'petrol','comprehensive',2,0,0,0,0]); card.classList.add('visible'); $('idv').value = ''; window.calculate(true);
+                  const n = document.querySelector('.oicl-stale-note[data-for="sectionMotor"]'), a = [card.classList.contains('quote-stale'), n && n.textContent.includes('Enter IDV') ? 'Enter IDV' : 'no note'];
+                  $('idv').value = '600000'; window.calculate(true); o.push(a.concat(card.classList.contains('quote-stale')).join('/')); return o.join('|');
+                } finally { card.classList.toggle('visible', vis); state.motorPreset = mp; clearTimeout(autoCalcTimer); clearErrors(); } } },
+  { label:'v220 long-term occupant covers (Head Office FSD V1.1, 08-12-2026): bundled private car 5 seats, 3-year term: liability 5 x 144 = 720, PA 5 x Rs.2 lakh x Rs.35 = 350; bundled two-wheeler 2 seats, 5-year term: liability 2 x 226 = 452, PA 2 x Rs.2 lakh x Rs.90 = 360; left at one year 250 / 120 and 100 / 80; PA sum insured Rs.15 lakh: car 5 x 15 x 12 = 900, two-wheeler 2 x 15 x 20 = 600; Rs.1 lakh is read as Rs.2 lakh', expect:'720/350|452/360|250/120|100/80|900|600|120',
+    check:()=>{ const si = state.paUnSI, px = $('paUnPax').value, run = (car, term, cover, s) => {
+                  window._stRun([car ? 'privateCar' : 'twoWheeler', 's2', 'B', 0, car ? 600000 : 90000, 'petrol', 'comprehensive', 0, 0, 0, 0, 0]);
+                  $('regDate').value = '2026-12-15'; $('incDate').value = '2026-12-15'; state.policyTerm = term; state.paUnTerm = state.llTerm = cover;
+                  state.switches.llDrv = state.switches.paUn = true; $('paUnPax').value = car ? '5' : '2'; state.paUnSI = s || 200000; window.calculate(true);
+                  const a = k => (state.lastQuote.extras.items.find(i => i.sec === k) || {}).amount; return a('II') + '/' + a('IIIii'); };
+                try{ return [run(1, '3yr', '3yr'), run(0, '5yr', '5yr'), run(1, '3yr', '1yr'), run(0, '5yr', '1yr'), run(1, '1yr', '1yr', 1500000).split('/')[1], run(0, '1yr', '1yr', 1500000).split('/')[1], run(1, '1yr', '1yr', 100000).split('/')[1]].join('|'); }
+                finally { state.paUnSI = si; $('paUnPax').value = px; state.paUnTerm = state.llTerm = '1yr'; state.switches.llDrv = state.switches.paUn = false; } } },
   { label:'Return to Invoice on a Private Car (revised RTI guidelines, 01-10-2026): 0.10% of IDV up to 1 year, 0.14% to 2, 0.20% to 3, 0.28% to 4, 0.39% to 5, nil beyond; Bundled 1+3 0.10%; the card stays open to 5 years on a car and 3 elsewhere; a two-wheeler keeps 0.30/0.60/nil; end to end a 4-year-4-month car on Standalone OD with IDV 5,00,000 pays 1,950, a 1-year-8-month car on a Package pays 700, and a car past 5 years is not charged', expect:'0.1/0.14/0.2/0.28/0.39/null|0.1/0.1|5/3/3|0.3/0.6/null|1950/700/none',
     check:()=>{ const p = window.motorRatesProbe, f = r => r === null ? 'null' : String(r);
                 const run = (pt, reg) => { window._stRun(['privateCar','s2','B',1,500000,'petrol',pt,0,0,0,0,0]);
@@ -23871,9 +24808,9 @@ const VERIFIED_CASES = [
   { label:'PA Un-named per mille — GCV/PCCV/Misc 0.60%o on SI 2L = Rs.120',
     check:()=>[getPaUnnamedPremium('commercial',1,200000),getPaUnnamedPremium('pccv',1,200000),
                getPaUnnamedPremium('misc',1,200000)].join('/'), expect:'120/120/120' },
-  { label:'PA Un-named per mille — Pvt Car 0.50%o (Rs.100) / 2W 0.70%o (Rs.70)',
-    check:()=>getPaUnnamedPremium('privateCar',1,200000)+'/'+getPaUnnamedPremium('twoWheeler',1,100000),
-    expect:'100/70' },
+  { label:'PA Un-named — Pvt Car Rs.12 per lakh, v219 (Rs.24) / 2W Rs.20 per lakh, v220 (Rs.20) / 2W for hire 0.70%o (Rs.70)',
+    check:()=>getPaUnnamedPremium('privateCar',1,200000)+'/'+getPaUnnamedPremium('twoWheeler',1,100000)+'/'+getPaUnnamedPremium('twoWheelerHire',1,100000),
+    expect:'24/20/70' },
   { label:'2W-for-Hire LL to Paid Driver = Rs.50 (CPA is the Rs.360 figure)',
     check:()=>RATES.optional.llPaidDriver.twoWheelerHire+'/'+RATES.compulsoryPA.twoWheelerHire['1yr'],
     expect:'50/360' },
@@ -24155,7 +25092,7 @@ function _stBaseline(){
   });
   /* seatCap joined this list in v122: the PCCV taxi discount now reads the seating capacity, so a
      value left in the field by an earlier quote would follow the golden cases into the run. */
-  ['llGccvCount','llNFPPCount','hearseCount','ambulancePax','invoiceValue',
+  ['occCount','occRate','llGccvCount','llNFPPCount','hearseCount','ambulancePax','invoiceValue',
    'trailerIdv','geoExtCountries','trailerCoverIDV','trailerCoverType','seatCap'].forEach(id=>{ const e=$(id); if(e) e.value=''; });
   ['trailerCoverCount','trailerCount'].forEach(id=>{ const e=$(id); if(e) e.value='1'; });
 }
@@ -24200,7 +25137,7 @@ function runSelfTest(listsRead){
       idv:$('idv').value, slabHTML:$('ccSlab').innerHTML, slab:$('ccSlab').value,
       vt:state.vehicleType, zone:state.zone, fuel:state.fuel, ncb:state.ncbYears,
       disc:state.odDiscount, pax:$('paxCount')?$('paxCount').value:'',
-      seatCap:$('seatCap')?$('seatCap').value:'',
+      seatCap:$('seatCap')?$('seatCap').value:'', occCount:$('occCount')?$('occCount').value:'', occRate:$('occRate')?$('occRate').value:'', paUnPax:$('paUnPax').value, paUnSI:state.paUnSI, cpaWhy:$('cpaWhy')?$('cpaWhy').value:'',
       elec:$('elecAcc')?$('elecAcc').value:'', cng:$('cngKit')?$('cngKit').value:'',
       nonElec:$('nonElecAcc')?$('nonElecAcc').value:'', inv:$('invoiceValue')?$('invoiceValue').value:'',
       /* _stBaseline clears all of this for the test run; without it in the snapshot an agent
@@ -24250,13 +25187,15 @@ function runSelfTest(listsRead){
     }catch(e){}
     if($('paxCount')) $('paxCount').value=snapshot.pax;
     if($('seatCap')) $('seatCap').value=snapshot.seatCap;
+    if($('occCount')){ $('occCount').value=snapshot.occCount; $('occRate').value=snapshot.occRate; }
+    $('paUnPax').value=snapshot.paUnPax; state.paUnSI=snapshot.paUnSI; updatePaUnSiList();
     if($('elecAcc')) $('elecAcc').value=snapshot.elec;
     if($('nonElecAcc')) $('nonElecAcc').value=snapshot.nonElec;
     if($('invoiceValue')) $('invoiceValue').value=snapshot.inv;
     if($('cngKit')) $('cngKit').value=snapshot.cng;
     /* give the agent back everything _stBaseline cleared for the run */
     try{
-      state.switches = Object.assign({}, snapshot.switches);
+      state.switches = Object.assign({}, snapshot.switches); if($('cpaWhy')) $('cpaWhy').value = snapshot.cpaWhy; syncCpaWhy();
       state.nilDepDiscount = snapshot.nilDepDiscount;
       _nilDepManual = snapshot.nilDepManual;
       _imt23ManualOff = snapshot.imt23ManualOff;
@@ -29368,9 +30307,24 @@ window.FIRE_VERIFIED = [
         const r = hCalculate(); const a = OSSS.getRate('Premium','II','annual',500000,35), b = OSSS.getRate('Premium','II','annual',1000000,40);
         return String(a>0 && b>0 && r.totalBase===a+b && r.pedLoad===Math.round(b*0.3) && r.memberResults[0].pedLoad===0);
       } finally { Object.assign(hState, keep); } } },
+  { label:'v215 migration benefit comparison: HFF Gold Rs.6 L against Elite (42 rows, ambulance Rs.6,000 a policy period, no maternity), HFF Rs.1 L against Premium (52 rows with the capped ailments), Mediclaim Rs.25 L air ambulance 5% = Rs.1,25,000, nothing when not a migration', expect:'42/52/Rs.6,000 per policy period/Not available/Rs.1,25,000/null',
+    check:()=>{ const f = (m, ps, pl, si) => hMigCompareData(Object.assign({}, hState, { basis:'floater', migration:m, migPrevSi:ps, plan:pl, si:si }));
+      const a = f('hff_above',600000,'Elite',1000000), p = f('hff_1l',100000,'Premium',500000), o = f('individual_mc',2500000,'Royal',2500000);
+      const cell = (c, m) => c.rows.find(r => r.label.indexOf(m) === 0).prev;
+      return [a.rows.length, p.rows.length, cell(a,'Road ambulance').split('\n')[1], cell(a,'Maternity'), (cell(o,'Air ambulance').match(/Rs\.[\d,]+/) || [''])[0], String(f('none',500000,'Elite',1000000))].join('/'); } },
+  { label:'v218 Bank Saathi comparison: no row of the quoted schedule missing (Sampoorna Premium 52, Elite 42, Youth Eco Care 45), Plan B Rs.15 L room Rs.12,500, Plan A Rs.3 L AYUSH Rs.75,000, maternity only from Rs.10 L, no migration discount, PED buyback not offered on migration, Elite second opinion Rs.10,000 floater / Rs.5,000 individual', expect:'52/42/45/Rs.12,500 per day/Rs.75,000/Not available/Rs.25,000/0/Not available/Rs.10,000/Rs.5,000',
+    check:()=>{ const keep = JSON.parse(JSON.stringify(hState)); try{
+      const f = (ps, pl, si, x) => hMigCompareData(Object.assign({}, hState, { basis:'floater', migration:'bank_saathi', migPrevSi:ps, plan:pl, si:si }, x || {}));
+      const cell = (c, m, k) => c.rows.find(r => r.label.indexOf(m) === 0)[k || 'prev'].split('\n')[0], rs = t => (t.match(/Rs\.[\d,]+/) || [''])[0];
+      const p = f(300000,'Premium',500000), e = f(1500000,'Elite',1500000), y = f(800000,'Premium',1000000,{ product:'YEC', family:true });
+      hState.migration = 'bank_saathi';
+      return [p.rows.length, e.rows.length, y.rows.length, cell(e,'Room, Boarding'), rs(cell(p,'AYUSH')), cell(y,'Maternity'), rs(cell(f(1000000,'Elite',1000000),'Maternity')),
+              hCalculate().migDisc || 0, cell(e,'PED buyback','osss'),
+              rs(cell(e,'Medical second','osss')), rs(cell(f(1500000,'Elite',1500000,{ basis:'individual' }),'Medical second','osss'))].join('/');
+    } finally { Object.assign(hState, keep); } } },
   { label:'OSSS PED buyback by plan (branch note 10-Sep-2026): Premium 3y>2y 20 / 3y>1y 30 / 3y>nil 50; Elite 2y>1y 20 / 2y>nil 30; Royal 2y>1y 20 / 2y>nil 30 / 1y>nil 30', expect:'20/30/50|20/30|20/30/30',
     check:()=>['Premium','Elite','Royal'].map(p=>hPedOpts(p).map(o=>Math.round(o.pct*100)).join('/')).join('|') },
-  { label:'Two-wheeler pillion PA (unnamed) offered up to Rs.2 lakh: 1 pillion at 2 lakh = Rs.140 (0.70 per mille)', expect:'200000/140',
+  { label:'Two-wheeler PA for rider and pillion offered up to Rs.15 lakh: one seat at 2 lakh = Rs.40 (Rs.20 per lakh, v220)', expect:'1500000/40',
     check:()=>paUnnamedMaxSIFor('twoWheeler') + '/' + getPaUnnamedPremium('twoWheeler', 1, 200000) },
   { label:'CR-8811 §5 Engineering: CPM annual 21%; project 27.5% (SI < 2,500 Cr) / 21.5% (SI >= 2,500 Cr); +5% for listed occupancies; §3.2 Employer\'s Liability 21.5%', expect:'21/27.5/21.5/32.5/26.5/27.5/21.5',
     check:()=>[CR8811_ENG.annual, engProjectCommPct(1e9,'Factory Sheds'), engProjectCommPct(3e10,'Factory Sheds'), engProjectCommPct(1e9,'Residential/Commercial \u2013 RCC framed'), engProjectCommPct(3e10,'Roads \u2013 In plain areas'), engProjectCommPct(1e9,'Roads \u2013 In hilly / ghat areas'), CR8811_WC].join('/') },
@@ -29385,8 +30339,8 @@ window.FIRE_VERIFIED = [
     check:()=>{ const cd = new OICIMG.CanvasDoc({ all:true, scale:0.5 }); cd.addPage(); cd.text('x', 10, 10); cd.addPage(); cd.text('y', 10, 10); return [document.querySelectorAll('select.pdf-lang').length >= 5, Object.keys(OICI18N.LANGS).join(','), cd.canvases.length].join('/'); } },
   { label:'GCCV discount bands: the circular reads 1-5 year and 6th year onwards, so a 5.1 year GCV of 3,501-7,500 kg with no NCB caps at 70% (its 6th year), while 4.5 years still takes 75% (50/70 until the 24-10-2026 revision, v197)', expect:'70/75',
     check:()=>{ const g = DISC_2026.gccv['3501-7500']; return [g.a6plus.nn, g.a15.nn].join('/'); } },
-  { label:'PA for un-named persons: goods carrying vehicles are rated at the tariff 0.60 per mille (Rs.60 per lakh) and the cover is offered for them, private car 0.50 per mille and two-wheeler 0.70 per mille', expect:'120/100/140',
-    check:()=>['commercial','privateCar','twoWheeler'].map(v => getPaUnnamedPremium(v, 1, 200000)).join('/') },
+  { label:'PA for un-named persons: private car Rs.12 per lakh (v219, INLIAS) and two-wheeler Rs.20 per lakh (v220); not offered on GCCV, PCCV or Misc (GCCV stopped in v216)', expect:'24/40|true/true/true/false/false/false',
+    check:()=>['privateCar','twoWheeler'].map(v => getPaUnnamedPremium(v, 1, 200000)).join('/') + '|' + ['privateCar','twoWheeler','twoWheelerHire','pccv','commercial','misc'].map(paUnOffered).join('/') },
   { label:'Anti-theft discount is 2.5% of the own damage premium AFTER the OD discount, capped at Rs.500 (INLIAS sheet [policy ref]: Rs.99.25 on a discounted basic OD of Rs.3,970)', expect:'99/500/87',
     check:()=>[antiTheftDiscountFor(17260, 77), antiTheftDiscountFor(100000, 0), antiTheftDiscountFor(3486, 0)].join('/') },
   { label:'Commission Sr 6.a/6.b: an educational institution, school or staff bus earns 65% on a package policy only up to 15 years of age and nothing beyond that; a liability only policy earns 45% on TP at any age', expect:'65,65/0,0/0,45/0,45',
@@ -29686,7 +30640,7 @@ window.OICI18N = (function(){
   function load(code){
     if(!LANGS[code] || dicts[code]) return Promise.resolve(dicts[code]);
     if(loading[code]) return loading[code];
-    const fam = code === 'te' ? 'Noto Sans Telugu' : 'Noto Sans Devanagari';
+    const fam = 'Noto Sans Devanagari';
     const fontLoad = (document.fonts && document.fonts.load) ? Promise.all([document.fonts.load('400 14px "' + fam + '"'), document.fonts.load('700 14px "' + fam + '"')]).catch(() => null) : Promise.resolve();
     const fonts = Promise.race([fontLoad, new Promise(res => setTimeout(res, 4000))]);   /* a stuck font never blocks the PDF */
     loading[code] = Promise.all([fetch('i18n/' + code + '.json', { cache:'no-cache' }).then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }), fonts])
@@ -29707,11 +30661,10 @@ window.OICI18N = (function(){
   /* lines composed at quote time (numbers change per quote) */
   const TEMPLATES = [
     { re:/^Vehicle age must not exceed ([\d.]+) years\. This vehicle: ([\d.]+) years - (eligible|not eligible)$/i,
-      te: m => '\u0c35\u0c3e\u0c39\u0c28 \u0c35\u0c2f\u0c38\u0c4d\u0c38\u0c41 ' + m[1] + ' \u0c38\u0c02\u0c35\u0c24\u0c4d\u0c38\u0c30\u0c3e\u0c32\u0c15\u0c41 \u0c2e\u0c3f\u0c02\u0c1a\u0c15\u0c42\u0c21\u0c26\u0c41. \u0c08 \u0c35\u0c3e\u0c39\u0c28\u0c02: ' + m[2] + ' \u0c38\u0c02\u0c35\u0c24\u0c4d\u0c38\u0c30\u0c3e\u0c32\u0c41 - ' + (/not/i.test(m[3]) ? '\u0c05\u0c30\u0c4d\u0c39\u0c24 \u0c32\u0c47\u0c26\u0c41' : '\u0c05\u0c30\u0c4d\u0c39\u0c24 \u0c09\u0c02\u0c26\u0c3f'),
       hi: m => '\u0935\u093e\u0939\u0928 \u0915\u0940 \u0906\u092f\u0941 ' + m[1] + ' \u0935\u0930\u094d\u0937 \u0938\u0947 \u0905\u0927\u093f\u0915 \u0928\u0939\u0940\u0902 \u0939\u094b\u0928\u0940 \u091a\u093e\u0939\u093f\u090f\u0964 \u092f\u0939 \u0935\u093e\u0939\u0928: ' + m[2] + ' \u0935\u0930\u094d\u0937 - ' + (/not/i.test(m[3]) ? '\u0905\u092a\u093e\u0924\u094d\u0930' : '\u092a\u093e\u0924\u094d\u0930') },
-    { re:/^Premium Rs\. ([\d,]+)$/, te: m => '\u0c2a\u0c4d\u0c30\u0c40\u0c2e\u0c3f\u0c2f\u0c02 Rs. ' + m[1], hi: m => '\u092a\u094d\u0930\u0940\u092e\u093f\u092f\u092e Rs. ' + m[1] },
-    { re:/^Sum Insured Rs\. ([\d,]+)$/, te: m => '\u0c2c\u0c40\u0c2e\u0c3e \u0c2e\u0c4a\u0c24\u0c4d\u0c24\u0c02 Rs. ' + m[1], hi: m => '\u092c\u0940\u092e\u093f\u0924 \u0930\u093e\u0936\u093f Rs. ' + m[1] },
-    { re:/^Vehicle age ([\d.]+) years$/, te: m => '\u0c35\u0c3e\u0c39\u0c28 \u0c35\u0c2f\u0c38\u0c4d\u0c38\u0c41 ' + m[1] + ' \u0c38\u0c02\u0c35\u0c24\u0c4d\u0c38\u0c30\u0c3e\u0c32\u0c41', hi: m => '\u0935\u093e\u0939\u0928 \u0915\u0940 \u0906\u092f\u0941 ' + m[1] + ' \u0935\u0930\u094d\u0937' }
+    { re:/^Premium Rs\. ([\d,]+)$/, hi: m => '\u092a\u094d\u0930\u0940\u092e\u093f\u092f\u092e Rs. ' + m[1] },
+    { re:/^Sum Insured Rs\. ([\d,]+)$/, hi: m => '\u092c\u0940\u092e\u093f\u0924 \u0930\u093e\u0936\u093f Rs. ' + m[1] },
+    { re:/^Vehicle age ([\d.]+) years$/, hi: m => '\u0935\u093e\u0939\u0928 \u0915\u0940 \u0906\u092f\u0941 ' + m[1] + ' \u0935\u0930\u094d\u0937' }
   ];
   /* lossless palette PNG keeps text edges crisp at ~1/3 of a true-colour PNG; JPEG only if UPNG is missing */
   function encodePage(c){
@@ -29727,12 +30680,12 @@ window.OICI18N = (function(){
   }
   function isCanvasDoc(doc){ return !!(doc && doc.canvas && typeof HTMLCanvasElement !== 'undefined' && doc.canvas instanceof HTMLCanvasElement); }
   /* draw the English pages with `paint(doc)`, then the same pages in the selected language */
-  function pages(doc, paint){
+  function pages(doc, paint, post){
     paint(doc);
     try{
       if(lang === 'en' || !dicts[lang] || !doc || isCanvasDoc(doc) || !doc.addImage) return;
       const L = LANGS[lang];
-      const cd = new OICIMG.CanvasDoc({ all:true, scale:2.5, fontFamily:L.font, tr:tr, fontScale:0.94 });
+      const cd = new OICIMG.CanvasDoc({ all:true, scale:2.5, fontFamily:L.font, tr: post ? function(x){ return post(tr(x)); } : tr, fontScale:0.94 });
       paint(cd);
       const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
       cd.canvases.forEach((c, i) => {
@@ -29785,7 +30738,7 @@ window.OICI18N = (function(){
     attach();
     try{ new MutationObserver(() => attach()).observe(document.body, { childList:true, subtree:true }); }catch(e){}
     document.addEventListener('click', guard, true);
-    /* v203: no background download of both dictionaries (2 MB) and four fonts on every open; a language is loaded when it is
+    /* v203: no background download of the dictionary (1 MB) and fonts on every open; a language is loaded when it is
        chosen in the dropdown, and guard() holds a PDF / share press until it is ready */
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
@@ -29879,7 +30832,7 @@ window.OICI18N = (function(){
 })();
 </script>
 
-<div id="buildStamp" style="display:none;position:fixed;bottom:4px;right:8px;z-index:9999;font-size:10px;color:#94a3b8;font-family:monospace;cursor:pointer;opacity:.85" onclick="document.getElementById('selfTestPanel').style.display='block';runSelfTest();" title="Click to run the built-in regression suite">Official edition · build v214 · Griha Raksha STFI / EQ discounts + EQ zones</div>
+<div id="buildStamp" style="display:none;position:fixed;bottom:4px;right:8px;z-index:9999;font-size:10px;color:#94a3b8;font-family:monospace;cursor:pointer;opacity:.85" onclick="document.getElementById('selfTestPanel').style.display='block';runSelfTest();" title="Click to run the built-in regression suite">Official edition · build v221 · TP Only kept, refused recalculation greys the quote</div>
 <script>/* the build stamp stays hidden for users; Ctrl+Alt+T reveals it (click it to run the self-test) */document.addEventListener('keydown',function(e){ if(e.ctrlKey && e.altKey && String(e.key).toLowerCase()==='t'){ var b=document.getElementById('buildStamp'); if(b) b.style.display = (b.style.display==='none') ? '' : 'none'; } });</script>
 <script>console.log('OIC Calculator build v59 (Motor PDF: policy details block, trailer IDV, CNG labels, all liability extras listed), 02-Sep-2026');</script>
 <style id="officialTheme">
